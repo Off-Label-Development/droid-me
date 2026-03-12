@@ -1,0 +1,113 @@
+"""Model routing dispatcher.
+
+Routes tasks to the cheapest sufficient model.
+Keeps the Anthropic SDK behind a clean abstraction so the
+agent loop and tools never import `anthropic` directly.
+"""
+
+from enum import Enum
+from typing import Optional
+
+import anthropic
+
+from twin.config.settings import (
+    ANTHROPIC_API_KEY,
+    MAX_TOKENS_DEFAULT,
+    MODEL_HAIKU,
+    MODEL_OPUS,
+    MODEL_SONNET,
+)
+
+
+class ModelTier(Enum):
+    HAIKU = MODEL_HAIKU
+    SONNET = MODEL_SONNET
+    OPUS = MODEL_OPUS
+
+
+# ── Routing logic ───────────────────────────────────────────────
+
+# Task types that route to Haiku (cheap, fast)
+_HAIKU_TASKS = frozenset({
+    "classify", "route", "extract_simple", "summarize_short",
+})
+
+# Task types that route to Opus (deep reasoning)
+_OPUS_TASKS = frozenset({
+    "architecture", "strategy", "debug_complex", "analysis_deep",
+})
+
+
+def route_task(
+    task_type: str = "general",
+    complexity: str = "normal",
+) -> ModelTier:
+    """Route to cheapest sufficient model.
+
+    Args:
+        task_type: Semantic label for the task.
+        complexity: "normal" or "complex".
+
+    Returns:
+        ModelTier indicating which model to use.
+    """
+    if task_type in _HAIKU_TASKS:
+        return ModelTier.HAIKU
+
+    if task_type in _OPUS_TASKS or complexity == "complex":
+        return ModelTier.OPUS
+
+    return ModelTier.SONNET
+
+
+def route_for_batch() -> ModelTier:
+    """Scheduled batch jobs always use Sonnet via Batch API."""
+    return ModelTier.SONNET
+
+
+# ── Model client abstraction ────────────────────────────────────
+
+class ModelClient:
+    """Thin wrapper around the Anthropic SDK.
+
+    All Claude API calls go through this class. When migrating
+    to LangGraph, replace the internals here — agent logic and
+    tools don't change.
+    """
+
+    def __init__(self, api_key: Optional[str] = None):
+        self._client = anthropic.Anthropic(
+            api_key=api_key or ANTHROPIC_API_KEY,
+        )
+
+    def chat(
+        self,
+        messages: list[dict],
+        system: str = "",
+        model: Optional[ModelTier] = None,
+        max_tokens: int = MAX_TOKENS_DEFAULT,
+        tools: Optional[list[dict]] = None,
+    ) -> anthropic.types.Message:
+        """Send a message to Claude and return the full response.
+
+        Args:
+            messages: Conversation history in Anthropic format.
+            system: System prompt string.
+            model: ModelTier to use. Defaults to Sonnet.
+            max_tokens: Maximum output tokens.
+            tools: Tool definitions (Anthropic tool-use format).
+
+        Returns:
+            Full Anthropic Message object.
+        """
+        kwargs: dict = {
+            "model": (model or ModelTier.SONNET).value,
+            "max_tokens": max_tokens,
+            "messages": messages,
+        }
+        if system:
+            kwargs["system"] = system
+        if tools:
+            kwargs["tools"] = tools
+
+        return self._client.messages.create(**kwargs)
