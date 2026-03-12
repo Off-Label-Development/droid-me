@@ -118,7 +118,7 @@ FRAMEWORK-READY ARCHITECTURE NOTES
 ```
 
 **Stack:**
-- Python 3.11+
+- Python 3.12+
 - `anthropic` SDK (pip install anthropic)
 - `flask` or `fastapi` for webhook receiver
 - `watchdog` for file system monitoring
