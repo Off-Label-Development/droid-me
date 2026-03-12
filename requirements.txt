@@ -1,0 +1,19 @@
+# Core agent
+anthropic>=0.49.0
+python-dotenv>=1.0.0
+
+# Deep memory
+qdrant-client>=1.13.0
+requests>=2.31.0
+
+# Week 3+: Telegram
+python-telegram-bot>=21.0
+
+# Week 3+: Webhooks
+flask>=3.0.0
+
+# Week 4+: File watcher
+watchdog>=4.0.0
+
+# Week 2+: Composio
+# composio>=0.6.0
