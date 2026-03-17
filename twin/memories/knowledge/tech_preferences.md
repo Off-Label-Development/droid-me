@@ -7,7 +7,7 @@
 - **Sonnet via Batch API** — scheduled jobs (digests, indexing) at 50% discount
 
 ## Languages
-- **Primary:** Python 3.11+
+- **Primary:** Python 3.12+
 - **Comfortable:** Docker, bash, SQL
 - **Learning:** Go (watching, not building yet)
 

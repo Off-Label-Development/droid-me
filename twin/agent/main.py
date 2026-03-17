@@ -1,31 +1,182 @@
 """Twin agent — main entry point.
 
-Week 1 deliverable: CLI conversation loop that loads working memory,
-routes to the right model, and maintains multi-turn context.
+CLI conversation loop that loads working memory, routes to the
+right model, and handles tool use (search/store in Qdrant).
 
 The agent loop lives in one function (run_conversation) so it can
 be replaced by LangGraph later without touching tools or memory.
 """
 
+import json
 import sys
+from typing import Any
 
-from twin.agent.dispatcher import ModelClient, ModelTier, route_task
+from twin.agent.dispatcher import ModelClient, ModelTier
 from twin.agent.system_prompt import build_system_prompt
+from twin.agent.tool_registry import should_proceed
+from twin.agent.tools_qdrant import (
+    QDRANT_TOOL_DEFINITIONS,
+    qdrant_search,
+    qdrant_upsert,
+)
 from twin.config.settings import ANTHROPIC_API_KEY
+
+
+# ── Tool dispatch ───────────────────────────────────────────────
+
+# Map tool names to their implementations.
+# Add new tools here as they're built (Tavily, Filesystem, etc.)
+TOOL_IMPLEMENTATIONS: dict[str, Any] = {
+    "qdrant_search": qdrant_search,
+    "qdrant_upsert": qdrant_upsert,
+}
+
+# All tool definitions passed to Claude.
+# Extend this list as tools are added.
+ALL_TOOL_DEFINITIONS: list[dict] = [
+    *QDRANT_TOOL_DEFINITIONS,
+]
+
+
+def execute_tool(name: str, args: dict) -> str:
+    """Execute a tool by name with given arguments.
+
+    This is the generic tool interface. All tools are plain
+    functions with typed inputs/outputs. When migrating to
+    LangGraph, this becomes a tool node.
+
+    Args:
+        name: Tool name (must be in TOOL_IMPLEMENTATIONS).
+        args: Tool arguments as a dict.
+
+    Returns:
+        String result to feed back to Claude.
+    """
+    func = TOOL_IMPLEMENTATIONS.get(name)
+    if func is None:
+        return f"Error: Unknown tool '{name}'"
+
+    try:
+        return func(**args)
+    except Exception as e:
+        return f"Error executing {name}: {e}"
+
+
+# ── Agent loop ──────────────────────────────────────────────────
+
+def process_response(
+    client: ModelClient,
+    response: Any,
+    messages: list[dict],
+    system_prompt: str,
+    tools: list[dict],
+) -> str:
+    """Process a Claude response, handling tool use cycles.
+
+    If Claude returns tool_use blocks, execute them and feed
+    results back. Repeat until Claude returns a text response.
+
+    Args:
+        client: The ModelClient instance.
+        response: Initial Claude response.
+        messages: Conversation history (mutated in place).
+        system_prompt: System prompt for follow-up calls.
+        tools: Tool definitions.
+
+    Returns:
+        Final text response from Claude.
+    """
+    max_iterations = 10  # Safety valve
+    iteration = 0
+
+    while response.stop_reason == "tool_use" and iteration < max_iterations:
+        iteration += 1
+
+        # Collect all tool calls from this response
+        tool_results = []
+        assistant_content = []
+
+        for block in response.content:
+            if block.type == "text":
+                assistant_content.append({
+                    "type": "text",
+                    "text": block.text,
+                })
+            elif block.type == "tool_use":
+                assistant_content.append({
+                    "type": "tool_use",
+                    "id": block.id,
+                    "name": block.name,
+                    "input": block.input,
+                })
+
+                # Check trust level
+                can_proceed, message = should_proceed(block.name)
+
+                if can_proceed:
+                    if message:
+                        print(f"  [{message}]")
+                    print(f"  [Tool: {block.name}({json.dumps(block.input, default=str)[:100]}...)]")
+                    result = execute_tool(block.name, block.input)
+                else:
+                    if message is None:
+                        # Blocked tool
+                        result = f"Tool '{block.name}' is blocked by trust policy."
+                        print(f"  [BLOCKED: {block.name}]")
+                    else:
+                        # Approval required — for now, auto-deny in CLI mode.
+                        # Week 3: route approval to Telegram.
+                        result = (
+                            f"Tool '{block.name}' requires approval. "
+                            "Approval flow not yet implemented (Week 3)."
+                        )
+                        print(f"  [APPROVAL NEEDED: {block.name}]")
+
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": result,
+                })
+
+        # Add assistant response and tool results to history
+        messages.append({"role": "assistant", "content": assistant_content})
+        messages.append({"role": "user", "content": tool_results})
+
+        # Call Claude again with tool results
+        response = client.chat(
+            messages=messages,
+            system=system_prompt,
+            model=ModelTier.SONNET,
+            tools=tools,
+        )
+
+    # Extract final text
+    text_parts = []
+    for block in response.content:
+        if block.type == "text":
+            text_parts.append(block.text)
+
+    final_text = "\n".join(text_parts) if text_parts else "[No text response]"
+
+    # Add final assistant message to history
+    messages.append({"role": "assistant", "content": final_text})
+
+    return final_text
 
 
 def run_conversation() -> None:
     """Main conversation loop.
 
     Loads working memory once at start, then loops:
-      user input → route model → call API → print response → repeat
-
-    This entire function is the "agent loop" that LangGraph would
-    replace. Keep it self-contained.
+      user input → route model → call API (with tools) → handle
+      tool calls → print response → repeat
     """
     # ── Preflight checks ────────────────────────────────────────
     if not ANTHROPIC_API_KEY:
-        print("ERROR: ANTHROPIC_API_KEY not set. Copy .env.example to .env and add your key.")
+        print(
+            "ERROR: ANTHROPIC_API_KEY not set. "
+            "Copy .env.example to .env and add your key."
+        )
         sys.exit(1)
 
     client = ModelClient()
@@ -34,13 +185,14 @@ def run_conversation() -> None:
     print("Loading working memory...")
     system_prompt = build_system_prompt(include_memory=True)
     print(f"System prompt loaded ({len(system_prompt)} chars)")
+    print(f"Tools available: {[t['name'] for t in ALL_TOOL_DEFINITIONS]}")
 
     # ── Conversation state ──────────────────────────────────────
     messages: list[dict] = []
 
     print("\n" + "=" * 60)
     print("  TWIN AGENT — CLI Mode")
-    print("  Type 'quit' or 'exit' to end. 'clear' to reset context.")
+    print("  Commands: quit, exit, clear, reload")
     print("=" * 60 + "\n")
 
     while True:
@@ -65,11 +217,6 @@ def run_conversation() -> None:
             print(f"[Working memory reloaded ({len(system_prompt)} chars)]")
             continue
 
-        # ── Route to model ──────────────────────────────────────
-        # For now, everything goes to Sonnet. Task-based routing
-        # will be refined as usage patterns emerge.
-        model = ModelTier.SONNET
-
         # ── Build message and call API ──────────────────────────
         messages.append({"role": "user", "content": user_input})
 
@@ -77,24 +224,24 @@ def run_conversation() -> None:
             response = client.chat(
                 messages=messages,
                 system=system_prompt,
-                model=model,
+                model=ModelTier.SONNET,
+                tools=ALL_TOOL_DEFINITIONS,
             )
         except Exception as e:
             print(f"\n[API Error: {e}]\n")
             messages.pop()  # Remove failed user message
             continue
 
-        # ── Extract and display response ────────────────────────
-        assistant_text = ""
-        for block in response.content:
-            if block.type == "text":
-                assistant_text += block.text
+        # ── Process response (handles tool use cycles) ──────────
+        assistant_text = process_response(
+            client=client,
+            response=response,
+            messages=messages,
+            system_prompt=system_prompt,
+            tools=ALL_TOOL_DEFINITIONS,
+        )
 
-        if assistant_text:
-            messages.append({"role": "assistant", "content": assistant_text})
-            print(f"\nTwin > {assistant_text}\n")
-        else:
-            print("\n[No text response received]\n")
+        print(f"\nTwin > {assistant_text}\n")
 
         # ── Show token usage ────────────────────────────────────
         if response.usage:
