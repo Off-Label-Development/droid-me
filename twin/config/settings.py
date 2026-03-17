@@ -52,3 +52,6 @@ TELEGRAM_ALLOWED_USER_ID = os.getenv("TELEGRAM_ALLOWED_USER_ID", "")
 MAX_WORKING_MEMORY_TOKENS = 3000  # per file, for archival threshold
 MAX_TOOL_CALLS_PER_TURN = 10
 CONVERSATION_MAX_TURNS = 50
+
+# ── Misc ───────────────────────────────────────────────────────
+QDRANT_DEDUP_THRESHOLD = 0.92  # Cosine similarity above this = near-duplicate
