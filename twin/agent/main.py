@@ -1,7 +1,7 @@
 """Twin agent — main entry point.
 
 CLI conversation loop that loads working memory, routes to the
-right model, and handles tool use (search/store in Qdrant).
+right model, and handles tool use (Qdrant memory, Tavily web search).
 
 The agent loop lives in one function (run_conversation) so it can
 be replaced by LangGraph later without touching tools or memory.
@@ -19,6 +19,11 @@ from twin.agent.tools_qdrant import (
     qdrant_search,
     qdrant_upsert,
 )
+from twin.agent.tools_tavily import (
+    TAVILY_TOOL_DEFINITIONS,
+    tavily_search,
+    tavily_extract,
+)
 from twin.config.settings import ANTHROPIC_API_KEY
 
 
@@ -29,12 +34,15 @@ from twin.config.settings import ANTHROPIC_API_KEY
 TOOL_IMPLEMENTATIONS: dict[str, Any] = {
     "qdrant_search": qdrant_search,
     "qdrant_upsert": qdrant_upsert,
+    "tavily_search": tavily_search,
+    "tavily_extract": tavily_extract,
 }
 
 # All tool definitions passed to Claude.
 # Extend this list as tools are added.
 ALL_TOOL_DEFINITIONS: list[dict] = [
     *QDRANT_TOOL_DEFINITIONS,
+    *TAVILY_TOOL_DEFINITIONS,
 ]
 
 
