@@ -48,6 +48,7 @@ PERMISSION_PATTERNS: dict[str, list] = {
         lambda name: "upsert" in name.lower(),
         lambda name: "create_branch" in name.lower(),
         lambda name: "create_issue" in name.lower(),
+        lambda name: "write" in name.lower(),
     ],
     "approval_required": [
         lambda name: "send" in name.lower(),
