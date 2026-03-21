@@ -217,7 +217,7 @@ def qdrant_upsert(
             collection_name=QDRANT_COLLECTION,
             query=vector,
             limit=1,
-            score_threshold=QDRANT_DEDUP_THRESHOLD,
+            score_threshold=similarity_dedup_thresh,
         ).points
 
         if similar:
