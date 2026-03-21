@@ -18,21 +18,49 @@ from twin.config.settings import (
     OUTPUTS_DIR,
     INBOX_DIR,
     SCRATCH_DIR,
+    DOCS_DIR,
     TWIN_ROOT,
+    PROJECT_ROOT
 )
 
 
 # ── Allowed directories ─────────────────────────────────────────
-
-ALLOWED_ROOTS: list[Path] = [
+# Read + write
+WRITABLE_ROOTS: list[Path] = [
     MEMORIES_DIR,
     OUTPUTS_DIR,
     INBOX_DIR,
     SCRATCH_DIR,
+]   
+
+# Read only
+READABLE_ROOTS: list[Path] = [
+    *WRITABLE_ROOTS,
+    DOCS_DIR,
 ]
 
+# ── Tool helpers: path resolution and validation ───────────────────
 
-def _validate_path(filepath: str) -> Path:
+
+def _resolve_path(filepath: str) -> Path:
+    """Resolve a file path relative to TWIN_ROOT.
+
+    Args:
+        filepath: Relative (to TWIN_ROOT) or absolute path.
+
+    Returns:
+        Resolved absolute Path.
+    """
+    path = Path(filepath)
+    twin_path = TWIN_ROOT / path
+    project_path = PROJECT_ROOT / path
+    if path.is_absolute() and path.exists():
+        return path.resolve()
+    if project_path.exists():
+        return project_path.resolve()
+    return twin_path.resolve() # Default to resolving within TWIN_ROOT
+
+def _validate_read_path(filepath: str) -> Path:
     """Resolve and validate a path is within allowed directories.
 
     Args:
@@ -44,15 +72,11 @@ def _validate_path(filepath: str) -> Path:
     Raises:
         PermissionError: If path escapes allowed directories.
     """
-    # Handle relative paths (e.g., "memories/active/tasks.md")
-    path = Path(filepath)
-    if not path.is_absolute():
-        path = TWIN_ROOT / path
-
-    resolved = path.resolve()
+    # Handle relative paths (e.g., "memories/docs/builder-profile.md")
+    resolved = _resolve_path(filepath)
 
     # Check against allowed roots
-    for root in ALLOWED_ROOTS:
+    for root in READABLE_ROOTS:
         try:
             resolved.relative_to(root.resolve())
             return resolved
@@ -61,7 +85,35 @@ def _validate_path(filepath: str) -> Path:
 
     raise PermissionError(
         f"Access denied: '{filepath}' is outside allowed directories. "
-        f"Allowed: {[str(r.relative_to(TWIN_ROOT)) for r in ALLOWED_ROOTS]}"
+        f"Allowed: {[str(r) for r in READABLE_ROOTS]}"
+    )
+
+def _validate_write_path(filepath: str) -> Path:
+    """Resolve and validate a path is within writable directories.
+
+    Args:
+        filepath: Relative (to TWIN_ROOT) or absolute path.
+
+    Returns:
+        Resolved absolute Path.
+
+    Raises:
+        PermissionError: If path escapes writable directories.
+    """
+    # Handle relative paths (e.g., "memories/active/tasks.md")
+    resolved = _resolve_path(filepath)
+
+    # Check against writable roots
+    for root in WRITABLE_ROOTS:
+        try:
+            resolved.relative_to(root.resolve())
+            return resolved
+        except ValueError:
+            continue
+
+    raise PermissionError(
+        f"Access denied: '{filepath}' is outside writable directories. "
+        f"Allowed: {[str(r) for r in WRITABLE_ROOTS]}"
     )
 
 
@@ -78,7 +130,7 @@ def fs_read(filepath: str) -> str:
     """
     # Confirm path is valid
     try:
-        path = _validate_path(filepath)
+        path = _validate_read_path(filepath)
     except PermissionError as e:
         return str(e)
 
@@ -109,7 +161,7 @@ def fs_write(filepath: str, content: str) -> str:
     """
     # Confirm path is valid
     try:
-        path = _validate_path(filepath)
+        path = _validate_write_path(filepath)
     except PermissionError as e:
         return str(e)
 
@@ -138,7 +190,7 @@ def fs_list(directory: str, pattern: str = "*") -> str:
     """
     # Confirm directory is a valid path
     try:
-        path = _validate_path(directory)
+        path = _validate_read_path(directory)
     except PermissionError as e:
         return str(e)
 
