@@ -24,6 +24,12 @@ from twin.agent.tools_tavily import (
     tavily_search,
     tavily_extract,
 )
+from twin.agent.tools_filesystem import (
+    FILESYSTEM_TOOL_DEFINITIONS,
+    fs_read,
+    fs_write,
+    fs_list,
+)
 from twin.config.settings import ANTHROPIC_API_KEY
 
 
@@ -36,6 +42,9 @@ TOOL_IMPLEMENTATIONS: dict[str, Any] = {
     "qdrant_upsert": qdrant_upsert,
     "tavily_search": tavily_search,
     "tavily_extract": tavily_extract,
+    "fs_read": fs_read,
+    "fs_write": fs_write,
+    "fs_list": fs_list,
 }
 
 # All tool definitions passed to Claude.
@@ -43,6 +52,7 @@ TOOL_IMPLEMENTATIONS: dict[str, Any] = {
 ALL_TOOL_DEFINITIONS: list[dict] = [
     *QDRANT_TOOL_DEFINITIONS,
     *TAVILY_TOOL_DEFINITIONS,
+    *FILESYSTEM_TOOL_DEFINITIONS,
 ]
 
 
