@@ -88,7 +88,7 @@ def process_response(
     messages: list[dict],
     system_prompt: str,
     tools: list[dict],
-) -> str:
+) -> tuple[str, Any]:
     """Process a Claude response, handling tool use cycles.
 
     If Claude returns tool_use blocks, execute them and feed
@@ -179,7 +179,7 @@ def process_response(
     # Add final assistant message to history
     messages.append({"role": "assistant", "content": final_text})
 
-    return final_text
+    return final_text, response
 
 
 def run_conversation() -> None:
@@ -251,7 +251,7 @@ def run_conversation() -> None:
             continue
 
         # ── Process response (handles tool use cycles) ──────────
-        assistant_text = process_response(
+        assistant_text, final_response = process_response(
             client=client,
             response=response,
             messages=messages,
@@ -262,11 +262,11 @@ def run_conversation() -> None:
         print(f"\nTwin > {assistant_text}\n")
 
         # ── Show token usage ────────────────────────────────────
-        if response.usage:
+        if final_response.usage:
             print(
-                f"  [{response.model} | "
-                f"in: {response.usage.input_tokens} | "
-                f"out: {response.usage.output_tokens}]"
+                f"  [{final_response.model} | "
+                f"in: {final_response.usage.input_tokens} | "
+                f"out: {final_response.usage.output_tokens}]"
             )
             print()
 
