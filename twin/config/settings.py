@@ -25,11 +25,13 @@ DEFAULT_MODEL = MODEL_SONNET
 MAX_TOKENS_DEFAULT = 4096
 
 # ── Paths ───────────────────────────────────────────────────────
-TWIN_ROOT = _project_root / "twin"
+PROJECT_ROOT = Path(_project_root)
+TWIN_ROOT = PROJECT_ROOT / "twin"
 MEMORIES_DIR = TWIN_ROOT / "memories"
 OUTPUTS_DIR = TWIN_ROOT / "outputs"
 INBOX_DIR = TWIN_ROOT / "inbox"
 SCRATCH_DIR = TWIN_ROOT / "scratch"
+DOCS_DIR = PROJECT_ROOT / "docs"
 
 # ── Infrastructure ──────────────────────────────────────────────
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
