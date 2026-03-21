@@ -1,5 +1,13 @@
 # Decisions Log
 
+## 2026-03-21 — All 6 MCP tools validated
+- qdrant_search: Working (needs seed documents for meaningful results)
+- qdrant_upsert: Working (stored test decision successfully)
+- tavily_search: Working (retrieved Claude Opus 4.6 pricing)
+- tavily_extract: Working (pulled full Anthropic pricing page)
+- fs_read/fs_write/fs_list: Working (tested 2026-03-05 and 2026-03-21)
+- Next priority: Embed + index seed documents from /twin/memories/
+
 ## 2026-03-05 — Build Bible finalized
 - Architecture: Claude-native Phase 1a, pure Python + Anthropic SDK
 - Memory: Two-layer (working files + Qdrant)
