@@ -5,8 +5,8 @@
 - [x] Filesystem MCP server connected — ✅ 2026-03-05
 - [x] Tavily MCP connected — ✅ 2026-03-15
 - [x] All 6 tools tested and validated — ✅ 2026-03-21
+- [x] Embed + index seed documents — ✅ 2026-03-21
 - [ ] Composio authenticated (GitHub + Gmail)
-- [ ] Embed + index seed documents
 
 ## Priority: Soon (Week 3)
 - [ ] Telegram bot created and connected
