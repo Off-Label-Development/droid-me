@@ -19,7 +19,7 @@ Twin Agent (Python) ──→ Claude API (Haiku / Sonnet / Opus)
             ├── Qdrant MCP      — deep memory retrieval
             ├── Filesystem MCP  — read/write files
             ├── Tavily MCP      — web search
-            └── Composio MCP    — GitHub, Gmail, Drive
+            └── Composio MCP    — GitHub, Gmail, Google Calendar, Google Drive
 ```
 
 **No frameworks.** Pure Python + Anthropic SDK + a while loop. Designed with clean seams for LangGraph migration at Phase 2 if needed.
@@ -28,9 +28,11 @@ Twin Agent (Python) ──→ Claude API (Haiku / Sonnet / Opus)
 
 ## Prerequisites
 
-- Python 3.12+
+- Python 3.11+
 - Docker & Docker Compose
 - An Anthropic API key
+- A Composio API key (platform.composio.dev)
+- A Tavily API key (app.tavily.com)
 
 ---
 
@@ -43,7 +45,7 @@ cd droid-me
 
 # Environment
 cp .env.example .env
-# Edit .env → add your ANTHROPIC_API_KEY
+# Edit .env → add your API keys (see .env.example for required vars)
 
 # Docker services (Qdrant + Ollama)
 # NOTE: Stop native Ollama first if installed (port 11434 conflict)
@@ -69,12 +71,22 @@ print('Collection created.')
 "
 
 # Confirm collection presence
-curl http://localhost:6333/collections  # Qdrant → {"result":{"collections": [{"name":"twin_knowledge" ...
+curl http://localhost:6333/collections | python3 -m json.tool
 
 # Python environment
-python3.12 -m venv .venv
+python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+
+# Seed deep memory (run once per document)
+python tools/chunk_and_upsert.py docs/build-bible.md --source research --domain general
+python tools/chunk_and_upsert.py docs/builder-profile.md --source identity --domain general
+python tools/chunk_and_upsert.py docs/capability-framework.md --source research --domain general
+python tools/chunk_and_upsert.py docs/session-4-cost-viability-analysis.md --source research --domain general
+
+# Composio auth (one-time — authenticates GitHub, Gmail, Calendar, Drive)
+python tools/composio_auth.py
+# Save the printed MCP URL → COMPOSIO_MCP_URL in .env
 
 # Run
 python -m twin.agent.main
@@ -100,6 +112,10 @@ droid-me/
 ├── requirements.txt           # Python dependencies
 ├── .env.example               # Template — copy to .env, add keys
 ├── docs/                      # Research & planning documents
+├── tools/                     # Utility scripts (run directly, not via twin)
+│   ├── chunk_and_upsert.py    # Chunk markdown docs + upsert to Qdrant
+│   ├── composio_auth.py       # One-time Composio OAuth setup
+│   └── composio_add_toolkit.py # Add a new Composio toolkit after initial setup
 │
 └── twin/
     ├── agent/
@@ -136,6 +152,38 @@ droid-me/
 Working memory is the attention layer — small, current, always present.  
 Deep memory is the knowledge layer — large, searchable, loaded when relevant.
 
+**Chunking strategy:** Documents split by `##` headings, chunked at ~1500 chars with 10% (150 char) overlap between consecutive chunks. Embeddings via `nomic-embed-text` (768 dims, Ollama).
+
+**Indexed documents:**
+
+| Document | Source | Domain |
+|----------|--------|--------|
+| `build-bible.md` | research | general |
+| `builder-profile.md` | identity | general |
+| `capability-framework.md` | research | general |
+| `session-4-cost-viability-analysis.md` | research | general |
+
+To purge and re-index a document:
+```bash
+python tools/chunk_and_upsert.py docs/build-bible.md --purge --source research --domain general
+```
+
+---
+
+## Composio Integration
+
+Composio (Slot 4 MCP) provides managed OAuth for GitHub, Gmail, Google Calendar, and Google Drive.
+
+**Package:** `composio` (v3 API). Note: `composio-core` is deprecated — do not use.
+
+**Auth configs** are created in the Composio dashboard at `platform.composio.dev/auth-configs` before running `composio_auth.py`.
+
+**Adding a new toolkit after initial setup:**
+```bash
+python tools/composio_add_toolkit.py
+```
+The script prints the session MCP URL for comparison against your saved `COMPOSIO_MCP_URL`. If they match, the existing URL picks up new toolkits automatically and `.env` doesn't need updating.
+
 ---
 
 ## Model Routing
@@ -169,6 +217,17 @@ Unknown tools default to `approval_required`. See `tool_registry.py` for the ful
 - Container names pinned via `container_name` in `docker-compose.yml`
 - All ports bound to `127.0.0.1` — not accessible from LAN
 - Native Ollama must be stopped before Docker Ollama (port 11434 conflict)
+- Pretty-print curl output: pipe through `| python3 -m json.tool`
+
+---
+
+## Known Gotchas
+
+- **Python version:** Must be 3.11+. `modelcontextprotocol>=1.0.0` requires 3.10+. Create venv explicitly: `python3.11 -m venv .venv`
+- **Composio package:** Install `composio`, not `composio-core` (deprecated). Use `api_key=` as keyword argument: `Composio(api_key=...)`
+- **Anthropic API key:** Tied to a specific workspace. If credits land but API still rejects, verify the key matches the workspace that received the credits.
+- **Qdrant chunking:** Always use `tools/chunk_and_upsert.py` directly — do not ask the twin to chunk and upsert large documents (rate limits + token cost).
+- **MCP output token limit:** When asking the twin to perform multi-step tasks, instruct it to report results one step at a time. Silent truncation at 4096 output tokens can cause apparent task completion with no actual work done.
 
 ---
 
@@ -176,9 +235,9 @@ Unknown tools default to `approval_required`. See `tool_registry.py` for the ful
 
 | Week | Focus | Status |
 |------|-------|--------|
-| 1 (Mar 3-9) | Core agent + memory | ✅ In progress |
-| 2 (Mar 10-16) | Qdrant + MCP tools | Upcoming |
-| 3 (Mar 17-23) | Telegram + remote access | Upcoming |
+| 1 (Mar 3-9) | Core agent + memory | ✅ Complete |
+| 2 (Mar 10-16) | Qdrant + MCP tools | ✅ Complete |
+| 3 (Mar 17-23) | Telegram + remote access | 🔄 In progress |
 | 4 (Mar 24-30) | Orchestration + guardrails | Upcoming |
 | 5 (Mar 31-Apr 6) | Travel prep + stabilization | Upcoming |
 
