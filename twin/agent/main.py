@@ -30,7 +30,7 @@ from twin.agent.tools_filesystem import (
     fs_write,
     fs_list,
 )
-from twin.config.settings import ANTHROPIC_API_KEY
+from twin.config.settings import ANTHROPIC_API_KEY, COMPOSIO_API_KEY, COMPOSIO_MCP_URL
 
 
 # ── Tool dispatch ───────────────────────────────────────────────
@@ -88,6 +88,7 @@ def process_response(
     messages: list[dict],
     system_prompt: str,
     tools: list[dict],
+    mcp_servers: list[dict],
 ) -> tuple[str, Any]:
     """Process a Claude response, handling tool use cycles.
 
@@ -100,7 +101,7 @@ def process_response(
         messages: Conversation history (mutated in place).
         system_prompt: System prompt for follow-up calls.
         tools: Tool definitions.
-
+        mcp_servers: MCP server definitions.
     Returns:
         Final text response from Claude.
     """
@@ -166,6 +167,7 @@ def process_response(
             system=system_prompt,
             model=ModelTier.SONNET,
             tools=tools,
+            mcp_servers=mcp_servers,
         )
 
     # Extract final text
@@ -181,6 +183,16 @@ def process_response(
 
     return final_text, response
 
+def build_mcp_servers() -> list[dict]:
+    """Build MCP server list for Composio. Returns empty list if not configured."""
+    if not all([COMPOSIO_MCP_URL, COMPOSIO_API_KEY]):
+        return []
+    return [{
+        "type": "url",
+        "url": COMPOSIO_MCP_URL,
+        "name": "composio",
+        "authorization_token": COMPOSIO_API_KEY,
+    }]
 
 def run_conversation() -> None:
     """Main conversation loop.
@@ -197,7 +209,13 @@ def run_conversation() -> None:
         )
         sys.exit(1)
 
+    # ── Initiate model client and build MCP server list ─────────
     client = ModelClient()
+    mcp_servers = build_mcp_servers()
+    if mcp_servers:
+        print(f"Composio MCP: connected ({COMPOSIO_MCP_URL[:50]}...)")
+    else:
+        print("Composio MCP: not configured (set COMPOSIO_MCP_URL in .env)")
 
     # ── Load context once at start ──────────────────────────────
     print("Loading working memory...")
@@ -244,6 +262,7 @@ def run_conversation() -> None:
                 system=system_prompt,
                 model=ModelTier.SONNET,
                 tools=ALL_TOOL_DEFINITIONS,
+                mcp_servers=mcp_servers,
             )
         except Exception as e:
             print(f"\n[API Error: {e}]\n")
@@ -257,6 +276,7 @@ def run_conversation() -> None:
             messages=messages,
             system_prompt=system_prompt,
             tools=ALL_TOOL_DEFINITIONS,
+            mcp_servers=mcp_servers,
         )
 
         print(f"\nTwin > {assistant_text}\n")

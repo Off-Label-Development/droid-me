@@ -87,6 +87,7 @@ class ModelClient:
         model: Optional[ModelTier] = None,
         max_tokens: int = MAX_TOKENS_DEFAULT,
         tools: Optional[list[dict]] = None,
+        mcp_servers: Optional[list[dict]] = None,
     ) -> anthropic.types.Message:
         """Send a message to Claude and return the full response.
 
@@ -96,7 +97,7 @@ class ModelClient:
             model: ModelTier to use. Defaults to Sonnet.
             max_tokens: Maximum output tokens.
             tools: Tool definitions (Anthropic tool-use format).
-
+            mcp_servers: MCP server definitions (Composio format).
         Returns:
             Full Anthropic Message object.
         """
@@ -109,5 +110,9 @@ class ModelClient:
             kwargs["system"] = system
         if tools:
             kwargs["tools"] = tools
-
-        return self._client.messages.create(**kwargs)
+        if mcp_servers:
+            kwargs["mcp_servers"] = mcp_servers
+            kwargs["extra_headers"] = {"anthropic-beta": "mcp-client-2025-04-04"} # Required header to pin MCP server version
+            return self._client.beta.messages.create(**kwargs)
+        else:
+            return self._client.messages.create(**kwargs)
