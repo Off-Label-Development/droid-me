@@ -1,20 +1,20 @@
 # Current Projects
 
 ## Digital Twin — Phase 1a Build
-- **Week:** 1 of 5 (Mar 3-9)
-- **Focus:** Core agent + memory
-- **Done when:** Multi-turn CLI conversation with working memory loaded
+- **Week:** 3 of 5 (Mar 17-23)
+- **Focus:** Remote access (Telegram + Tailscale)
+- **Done when:** Can invoke twin from phone via Telegram, anywhere
 - **Key tasks:**
-  - [x] Project scaffolding
-  - [ ] Docker Compose up (Qdrant + Ollama)
-  - [ ] Pull nomic-embed-text
-  - [ ] Create Qdrant collection
-  - [ ] .env with ANTHROPIC_API_KEY
-  - [ ] Basic main.py: send message, get response
-  - [ ] dispatcher.py: model routing
-  - [ ] memory_loader.py: read /twin/memories/
-  - [ ] Seed working memory files
-  - [ ] Basic conversation loop
+  - [ ] Telegram bot created and connected
+  - [ ] Tailscale installed and configured
+  - [ ] Remote access tested from phone
+  - [ ] Basic Telegram command handlers (message, status check)
+
+**Completed milestones:**
+- ✅ Week 1-2: Core agent + MCP tools (Qdrant, Filesystem, Tavily, Composio)
+- ✅ Two-layer memory architecture operational
+- ✅ All 6 MCP tools validated
+- ✅ Composio authenticated (GitHub + Gmail)
 
 ## Great Learning — AI Agents Course
 - **Status:** In progress
