@@ -116,11 +116,13 @@ def process_response(
         assistant_content = []
 
         for block in response.content:
+            # Append text blocks without further processing
             if block.type == "text":
                 assistant_content.append({
                     "type": "text",
                     "text": block.text,
                 })
+            # Process regular tool_use blocks (custom tools)
             elif block.type == "tool_use":
                 assistant_content.append({
                     "type": "tool_use",
@@ -131,7 +133,6 @@ def process_response(
 
                 # Check trust level
                 can_proceed, message = should_proceed(block.name)
-
                 if can_proceed:
                     if message:
                         print(f"  [{message}]")
@@ -184,14 +185,36 @@ def process_response(
     return final_text, response
 
 def build_mcp_servers() -> list[dict]:
-    """Build MCP server list for Composio. Returns empty list if not configured."""
-    if not all([COMPOSIO_MCP_URL, COMPOSIO_API_KEY]):
+    if not COMPOSIO_MCP_URL or not COMPOSIO_API_KEY:
         return []
     return [{
         "type": "url",
         "url": COMPOSIO_MCP_URL,
         "name": "composio",
         "authorization_token": COMPOSIO_API_KEY,
+        "tool_configuration": {
+            "allowed_tools": [
+                # EXECUTION ENGINE
+                "COMPOSIO_MULTI_EXECUTE_TOOL",
+                # READ-ONLY GitHub
+                "GITHUB_LIST_PULL_REQUESTS",
+                "GITHUB_GET_FILE_CONTENT",
+                "GITHUB_LIST_REPOSITORIES",
+                "GITHUB_GET_AN_ISSUE",
+                # READ-ONLY Gmail
+                "GMAIL_FETCH_EMAILS",
+                "GMAIL_SEARCH_EMAILS",
+                # READ-ONLY Drive
+                "GOOGLEDRIVE_LIST_FILES",
+                "GOOGLEDRIVE_GET_FILE_INFO",
+                # READ-ONLY Calendar
+                "GOOGLECALENDAR_LIST_EVENTS",
+                "GOOGLECALENDAR_GET_EVENT",
+                # Discovery tools (safe)
+                "COMPOSIO_GET_TOOL_SCHEMAS",
+                "COMPOSIO_SEARCH_TOOLS",
+            ]
+        }
     }]
 
 def run_conversation() -> None:
@@ -289,6 +312,14 @@ def run_conversation() -> None:
                 f"out: {final_response.usage.output_tokens}]"
             )
             print()
+        
+        # After each response, print actual message history size
+        total_chars = sum(
+            len(str(m.get("content", ""))) 
+            for m in messages
+        )
+        print(f"  [history: {len(messages)} messages | ~{total_chars:,} chars]")
+
 
 
 def main() -> None:
