@@ -1,0 +1,315 @@
+"""
+Webhook Server — Receives Telegram updates and routes to the twin agent.
+
+Runs on port 8443. Tailscale Funnel exposes this publicly.
+
+Routes:
+    POST /telegram  — Telegram webhook (secret token verified)
+    GET  /health    — Health check for uptime monitoring
+
+Usage:
+    python -m twin.triggers.webhook_server
+
+Env vars required:
+    TELEGRAM_BOT_TOKEN
+    TELEGRAM_ALLOWED_USER_ID
+    TELEGRAM_WEBHOOK_SECRET  (optional but recommended)
+"""
+
+import asyncio
+import hmac
+import logging
+import os
+import sys
+from threading import Thread
+
+from flask import Flask, request, abort, jsonify
+
+# Ensure project root is on path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from twin.interfaces.telegram_bot import handle_update, send_notification
+from twin.agent.dispatcher import ModelClient, ModelTier
+from twin.agent.system_prompt import build_system_prompt
+from twin.agent.tool_registry import should_proceed, classify_tool
+from twin.agent.tools_qdrant import QDRANT_TOOL_DEFINITIONS, qdrant_search, qdrant_upsert
+from twin.agent.tools_tavily import TAVILY_TOOL_DEFINITIONS, tavily_search, tavily_extract
+from twin.agent.tools_filesystem import FILESYSTEM_TOOL_DEFINITIONS, fs_read, fs_write, fs_list
+from twin.agent.main import (
+    ALL_TOOL_DEFINITIONS,
+    TOOL_IMPLEMENTATIONS,
+    execute_tool,
+    build_mcp_servers,
+)
+from twin.config.settings import TELEGRAM_BOT_TOKEN
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
+logger = logging.getLogger("twin.webhook")
+
+WEBHOOK_PORT = int(os.getenv("WEBHOOK_PORT", "8443"))
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "")
+
+# ──────────────────────────────────────────────────
+# AGENT STATE (module-level singleton for the webhook process)
+# ──────────────────────────────────────────────────
+
+_client: ModelClient = None          # type: ignore
+_system_prompt: str = ""
+_mcp_servers: list = []
+_messages: list[dict] = []           # Conversation history (persists within process)
+_event_loop: asyncio.AbstractEventLoop = None  # type: ignore
+
+
+def _init_agent():
+    """Initialize the twin agent (called once on server start)."""
+    global _client, _system_prompt, _mcp_servers
+    _client = ModelClient()
+    _system_prompt = build_system_prompt(include_memory=True)
+    _mcp_servers = build_mcp_servers()
+    logger.info(f"Agent initialized | system prompt: {len(_system_prompt)} chars")
+    logger.info(f"MCP servers: {len(_mcp_servers)} configured")
+    logger.info(f"Tools: {[t['name'] for t in ALL_TOOL_DEFINITIONS]}")
+
+
+# ──────────────────────────────────────────────────
+# AGENT ENTRY POINT (called by Telegram handler)
+# ──────────────────────────────────────────────────
+
+import json
+
+async def handle_message(user_text: str) -> str:
+    """
+    Process a message from Telegram through the twin agent.
+
+    This mirrors the CLI loop in main.py but returns a string
+    instead of printing. Shares the same tool dispatch and
+    process_response logic.
+    """
+    global _messages
+
+    _messages.append({"role": "user", "content": user_text})
+
+    try:
+        response = _client.chat(
+            messages=_messages,
+            system=_system_prompt,
+            model=ModelTier.SONNET,
+            tools=ALL_TOOL_DEFINITIONS,
+            mcp_servers=_mcp_servers,
+        )
+    except Exception as e:
+        _messages.pop()  # Remove failed message
+        raise
+
+    # Process tool use cycles (mirrors main.py process_response)
+    max_iterations = 10
+    iteration = 0
+
+    while response.stop_reason == "tool_use" and iteration < max_iterations:
+        iteration += 1
+
+        tool_results = []
+        assistant_content = []
+
+        for block in response.content:
+            if block.type == "text":
+                assistant_content.append({
+                    "type": "text",
+                    "text": block.text,
+                })
+            elif block.type == "tool_use":
+                assistant_content.append({
+                    "type": "tool_use",
+                    "id": block.id,
+                    "name": block.name,
+                    "input": block.input,
+                })
+
+                can_proceed, message = should_proceed(block.name)
+
+                if can_proceed:
+                    # autonomous or draft_notify
+                    logger.info(f"Tool: {block.name}")
+                    result = execute_tool(block.name, block.input)
+
+                    # If draft_notify, send FYI to Telegram
+                    if message and classify_tool(block.name) == "draft_notify":
+                        # Fire and forget notification
+                        try:
+                            # Get chat_id from the last known good state
+                            # (telegram_bot passes it via the closure)
+                            pass  # Notification handled at higher level if needed
+                        except Exception:
+                            pass
+                else:
+                    if message is None:
+                        # Blocked
+                        result = f"Tool '{block.name}' is blocked by trust policy."
+                        logger.warning(f"BLOCKED: {block.name}")
+                    else:
+                        # approval_required — deny for now in Telegram mode too.
+                        # Phase 1b: wire approval flow with pending + callback.
+                        result = (
+                            f"Tool '{block.name}' requires the user's approval. "
+                            f"Asking via Telegram..."
+                        )
+                        logger.info(f"APPROVAL NEEDED: {block.name}")
+                        # TODO (Week 3 stretch): create_pending() + send_approval_request()
+                        # For now, return the denial to Claude so it can inform the user.
+
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": result,
+                })
+
+        _messages.append({"role": "assistant", "content": assistant_content})
+        _messages.append({"role": "user", "content": tool_results})
+
+        response = _client.chat(
+            messages=_messages,
+            system=_system_prompt,
+            model=ModelTier.SONNET,
+            tools=ALL_TOOL_DEFINITIONS,
+            mcp_servers=_mcp_servers,
+        )
+
+    # Extract final text
+    text_parts = [block.text for block in response.content if block.type == "text"]
+    final_text = "\n".join(text_parts) if text_parts else "[No text response]"
+
+    _messages.append({"role": "assistant", "content": final_text})
+
+    # Log token usage
+    if response.usage:
+        logger.info(
+            f"{response.model} | "
+            f"in: {response.usage.input_tokens} | out: {response.usage.output_tokens}"
+        )
+
+    return final_text
+
+
+# ──────────────────────────────────────────────────
+# FLASK APP
+# ──────────────────────────────────────────────────
+
+def create_app() -> Flask:
+    app = Flask(__name__)
+
+    @app.route("/health", methods=["GET"])
+    def health():
+        return jsonify({
+            "status": "ok",
+            "agent": _client is not None,
+            "history_length": len(_messages),
+        })
+
+    # ── Admin commands (accessible via Telegram /commands) ──
+    def _do_reload() -> dict:
+        global _system_prompt, _messages
+        _system_prompt = build_system_prompt(include_memory=True)
+        _messages.clear()
+        logger.info(f"Reloaded system prompt ({len(_system_prompt)} chars)")
+        return {"system_prompt_chars": len(_system_prompt)}
+
+    def _do_clear() -> dict:
+        global _messages
+        _messages.clear()
+        return {"status": "cleared"}
+
+    admin_commands = {
+        "reload": _do_reload,
+        "clear": _do_clear,
+    }
+
+    @app.route("/telegram", methods=["POST"])
+    def telegram_webhook():
+        # Verify secret token if configured
+        if TELEGRAM_WEBHOOK_SECRET:
+            token = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+            if not hmac.compare_digest(token, TELEGRAM_WEBHOOK_SECRET):
+                logger.warning("Invalid Telegram webhook secret")
+                abort(403)
+
+        update = request.get_json(force=True)
+        logger.info(f"Telegram update: {update.get('update_id', '?')}")
+
+        # Run async handler in the event loop
+        future = asyncio.run_coroutine_threadsafe(
+            handle_update(update, agent_fn=handle_message, admin_commands=admin_commands),
+            _event_loop,
+        )
+        try:
+            result = future.result(timeout=120)  # 2 min timeout for agent calls
+            logger.info(f"Update result: {result.get('status', '?')}")
+        except Exception as e:
+            logger.exception(f"Failed to process update: {e}")
+
+        # Telegram expects 200 OK quickly
+        return jsonify({"ok": True})
+
+    @app.route("/clear", methods=["POST"])
+    def clear_history():
+        """Clear conversation history (useful for testing)."""
+        result = _do_clear()
+        return jsonify(result)
+
+    @app.route("/reload", methods=["POST"])
+    def reload_memory():
+        """Reload working memory and rebuild system prompt.
+        
+        Use after memory files change (manual edits or twin fs_write).
+        Also clears conversation history since the old context is stale.
+        """
+        result = _do_reload()
+        return jsonify({"status": "reloaded", **result})
+
+    return app
+
+
+# ──────────────────────────────────────────────────
+# ENTRY POINT
+# ──────────────────────────────────────────────────
+
+def _start_event_loop(loop: asyncio.AbstractEventLoop):
+    """Run the async event loop in a background thread."""
+    asyncio.set_event_loop(loop)
+    loop.run_forever()
+
+
+def run_server():
+    """Start the webhook server."""
+    global _event_loop
+
+    # Preflight
+    if not TELEGRAM_BOT_TOKEN:
+        print("ERROR: TELEGRAM_BOT_TOKEN not set in .env")
+        sys.exit(1)
+
+    # Start async event loop in background thread
+    _event_loop = asyncio.new_event_loop()
+    loop_thread = Thread(target=_start_event_loop, args=(_event_loop,), daemon=True)
+    loop_thread.start()
+
+    # Initialize agent
+    _init_agent()
+
+    # Create and run Flask app
+    app = create_app()
+
+    print(f"\n{'=' * 50}")
+    print(f"  TWIN WEBHOOK SERVER")
+    print(f"  Port: {WEBHOOK_PORT}")
+    print(f"  Telegram secret: {'configured' if TELEGRAM_WEBHOOK_SECRET else 'NOT SET'}")
+    print(f"{'=' * 50}\n")
+
+    app.run(
+        host="0.0.0.0",
+        port=WEBHOOK_PORT,
+        debug=False,  # No reloader in production
+    )
+
+
+if __name__ == "__main__":
+    run_server()
