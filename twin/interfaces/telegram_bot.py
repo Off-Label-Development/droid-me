@@ -1,0 +1,353 @@
+"""
+Telegram Bot — Webhook adapter routing messages to the twin agent.
+
+Integrates with:
+    - twin.agent.dispatcher.ModelClient for API calls
+    - twin.agent.tool_registry.should_proceed() for trust gating
+    - twin.agent.system_prompt.build_system_prompt() for context
+
+Approval flow:
+    When process_response hits an approval_required tool, it calls back
+    to this module to send inline keyboard buttons. Nich taps Approve/Reject.
+    The callback resolves the pending approval and re-enters the tool loop.
+
+This module is imported by webhook_server.py — not run directly.
+"""
+
+import os
+import json
+import asyncio
+import logging
+from datetime import datetime, timezone
+from dataclasses import dataclass, field
+from typing import Optional, Callable, Awaitable
+
+import httpx
+
+from twin.config.settings import TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_ID
+
+logger = logging.getLogger("twin.telegram")
+
+# ──────────────────────────────────────────────────
+# CONFIG
+# ──────────────────────────────────────────────────
+
+TELEGRAM_API = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}"
+MAX_MESSAGE_LENGTH = 4000  # Telegram limit is 4096; leave margin
+
+# Parse allowed user ID (already loaded from .env via settings.py)
+_ALLOWED_USER_ID = int(TELEGRAM_ALLOWED_USER_ID) if TELEGRAM_ALLOWED_USER_ID else 0
+
+
+# ──────────────────────────────────────────────────
+# PENDING APPROVALS
+# ──────────────────────────────────────────────────
+# In-memory store for tool calls awaiting Nich's approval.
+# Keyed by short ID. Process restart clears them (safe default).
+
+@dataclass
+class PendingApproval:
+    tool_name: str
+    tool_input: dict
+    tool_use_id: str          # Anthropic tool_use block ID
+    context: str              # What the tool will do (human-readable)
+    messages_snapshot: list    # Conversation state at time of request
+    system_prompt: str
+    chat_id: int
+    requested_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+_pending: dict[str, PendingApproval] = {}
+_counter = 0
+
+
+def create_pending(tool_name: str, tool_input: dict, tool_use_id: str,
+                   context: str, messages: list, system_prompt: str,
+                   chat_id: int) -> str:
+    global _counter
+    _counter += 1
+    pid = f"ap_{_counter}"
+    _pending[pid] = PendingApproval(
+        tool_name=tool_name,
+        tool_input=tool_input,
+        tool_use_id=tool_use_id,
+        context=context,
+        messages_snapshot=[m.copy() if isinstance(m, dict) else m for m in messages],
+        system_prompt=system_prompt,
+        chat_id=chat_id,
+    )
+    return pid
+
+
+def pop_pending(pid: str) -> Optional[PendingApproval]:
+    return _pending.pop(pid, None)
+
+
+# ──────────────────────────────────────────────────
+# TELEGRAM API HELPERS
+# ──────────────────────────────────────────────────
+
+async def _post(endpoint: str, payload: dict) -> dict:
+    """POST to Telegram Bot API."""
+    async with httpx.AsyncClient(timeout=30) as client:
+        resp = await client.post(f"{TELEGRAM_API}/{endpoint}", json=payload)
+        return resp.json()
+
+
+async def send_message(chat_id: int, text: str,
+                       parse_mode: str = "Markdown",
+                       reply_markup: Optional[dict] = None) -> dict:
+    """Send a message, splitting if too long."""
+    chunks = _split_message(text)
+    result = {}
+    for i, chunk in enumerate(chunks):
+        payload: dict = {"chat_id": chat_id, "text": chunk, "parse_mode": parse_mode}
+        if reply_markup and i == len(chunks) - 1:
+            payload["reply_markup"] = reply_markup
+        result = await _post("sendMessage", payload)
+        # Retry without parse_mode if Markdown fails
+        if not result.get("ok"):
+            payload.pop("parse_mode", None)
+            result = await _post("sendMessage", payload)
+    return result
+
+
+async def send_typing(chat_id: int) -> None:
+    await _post("sendChatAction", {"chat_id": chat_id, "action": "typing"})
+
+
+async def answer_callback(callback_query_id: str, text: str = "") -> dict:
+    return await _post("answerCallbackQuery",
+                       {"callback_query_id": callback_query_id, "text": text})
+
+
+async def edit_message(chat_id: int, message_id: int, text: str) -> dict:
+    return await _post("editMessageText", {
+        "chat_id": chat_id, "message_id": message_id,
+        "text": text, "parse_mode": "Markdown",
+    })
+
+
+async def send_approval_request(chat_id: int, approval_id: str,
+                                 tool_name: str, context: str) -> dict:
+    """Send inline Approve / Reject buttons."""
+    text = (
+        f"🔐 *Approval Required*\n\n"
+        f"*Tool:* `{tool_name}`\n"
+        f"*Action:* {context}\n\n"
+        f"Approve or reject?"
+    )
+    markup = {
+        "inline_keyboard": [[
+            {"text": "✅ Approve", "callback_data": f"approve:{approval_id}"},
+            {"text": "❌ Reject", "callback_data": f"reject:{approval_id}"},
+        ]]
+    }
+    return await send_message(chat_id, text, reply_markup=markup)
+
+
+async def send_notification(chat_id: int, tool_name: str) -> dict:
+    """FYI notification for draft_notify tier tools."""
+    return await send_message(chat_id, f"ℹ️ FYI: Twin used `{tool_name}`")
+
+
+# ──────────────────────────────────────────────────
+# WEBHOOK REGISTRATION
+# ──────────────────────────────────────────────────
+
+async def register_webhook(webhook_url: str, secret_token: str = "") -> dict:
+    """
+    Register the Telegram webhook.
+    Call once on deploy or when Tailscale URL changes.
+
+    Args:
+        webhook_url: e.g. https://your-machine.tailnet.ts.net:8443/telegram
+        secret_token: random string for header verification
+    """
+    payload: dict = {
+        "url": webhook_url,
+        "allowed_updates": ["message", "callback_query"],
+    }
+    if secret_token:
+        payload["secret_token"] = secret_token
+    result = await _post("setWebhook", payload)
+    logger.info(f"Webhook registration: {result}")
+    return result
+
+
+async def get_webhook_info() -> dict:
+    async with httpx.AsyncClient(timeout=10) as client:
+        resp = await client.get(f"{TELEGRAM_API}/getWebhookInfo")
+        return resp.json()
+
+
+# ──────────────────────────────────────────────────
+# INCOMING UPDATE HANDLER
+# ──────────────────────────────────────────────────
+
+async def handle_update(update: dict,
+                        agent_fn: Optional[Callable[[str], Awaitable[str]]] = None,
+                        admin_commands: Optional[dict[str, Callable]] = None,
+                        ) -> dict:
+    """
+    Process an incoming Telegram update.
+
+    Args:
+        update: Raw Telegram update dict from webhook
+        agent_fn: async callable(user_text) -> response_text
+                  Wire this to twin.agent.main.handle_message()
+        admin_commands: dict of command_name -> callable returning status dict
+                  e.g. {"reload": reload_fn, "clear": clear_fn}
+
+    Returns:
+        Status dict for logging.
+    """
+    # ── Callback queries (approval buttons) ──
+    if "callback_query" in update:
+        return await _handle_callback(update["callback_query"])
+
+    # ── Regular messages ──
+    message = update.get("message", {})
+    if not message:
+        return {"status": "ignored", "reason": "no message"}
+
+    user_id = message.get("from", {}).get("id", 0)
+    chat_id = message.get("chat", {}).get("id", 0)
+    text = message.get("text", "")
+
+    # Security: allowlist check
+    if user_id != _ALLOWED_USER_ID:
+        logger.warning(f"Rejected message from user {user_id}")
+        return {"status": "rejected", "reason": "unauthorized"}
+
+    if not text:
+        return {"status": "ignored", "reason": "no text"}
+
+    logger.info(f"Message from Nich: {text[:80]}...")
+
+    # ── Special commands ──
+    cmd = text.strip().lower()
+
+    if cmd == "/start":
+        await send_message(chat_id, "Twin online. 🟢")
+        return {"status": "ok", "command": "start"}
+
+    if cmd == "/status":
+        pending_count = len(_pending)
+        await send_message(
+            chat_id,
+            f"*Twin Status*\nPending approvals: {pending_count}\nAgent: connected",
+        )
+        return {"status": "ok", "command": "status"}
+
+    if cmd == "/reload" and admin_commands and "reload" in admin_commands:
+        result = admin_commands["reload"]()
+        await send_message(
+            chat_id,
+            f"♻️ *Reloaded*\nSystem prompt: {result.get('system_prompt_chars', '?')} chars\nHistory cleared.",
+        )
+        return {"status": "ok", "command": "reload"}
+
+    if cmd == "/clear" and admin_commands and "clear" in admin_commands:
+        admin_commands["clear"]()
+        await send_message(chat_id, "🧹 Conversation history cleared.")
+        return {"status": "ok", "command": "clear"}
+
+    if cmd == "/help":
+        await send_message(chat_id, (
+            "*Commands:*\n"
+            "/status — System info\n"
+            "/reload — Reload memory + clear history\n"
+            "/clear — Clear conversation history\n"
+            "/help — This message"
+        ))
+        return {"status": "ok", "command": "help"}
+
+    # ── Route to agent ──
+    if agent_fn is None:
+        await send_message(chat_id, "⚠️ Agent not connected.")
+        return {"status": "error", "reason": "no agent_fn"}
+
+    try:
+        await send_typing(chat_id)
+        response_text = await agent_fn(text)
+        if not response_text:
+            response_text = "_(Processed but no response generated.)_"
+        await send_message(chat_id, response_text)
+        return {"status": "ok", "length": len(response_text)}
+    except Exception as e:
+        logger.exception(f"Agent error: {e}")
+        await send_message(chat_id, f"⚠️ Error:\n```\n{str(e)[:500]}\n```")
+        return {"status": "error", "reason": str(e)}
+
+
+async def _handle_callback(callback_query: dict) -> dict:
+    """Handle approval button presses."""
+    user_id = callback_query.get("from", {}).get("id", 0)
+    if user_id != _ALLOWED_USER_ID:
+        return {"status": "rejected", "reason": "unauthorized"}
+
+    data = callback_query.get("data", "")
+    cb_id = callback_query.get("id", "")
+    msg = callback_query.get("message", {})
+    chat_id = msg.get("chat", {}).get("id", 0)
+    message_id = msg.get("message_id", 0)
+
+    if ":" not in data:
+        await answer_callback(cb_id, "Invalid")
+        return {"status": "error"}
+
+    action, approval_id = data.split(":", 1)
+    pending = pop_pending(approval_id)
+
+    if not pending:
+        await answer_callback(cb_id, "⏰ Expired")
+        return {"status": "expired"}
+
+    if action == "approve":
+        await answer_callback(cb_id, "✅ Approved")
+        await edit_message(
+            chat_id, message_id,
+            f"✅ *Approved:* `{pending.tool_name}`\n_{pending.context}_",
+        )
+        return {
+            "status": "approved",
+            "tool_name": pending.tool_name,
+            "tool_input": pending.tool_input,
+            "tool_use_id": pending.tool_use_id,
+        }
+
+    elif action == "reject":
+        await answer_callback(cb_id, "❌ Rejected")
+        await edit_message(
+            chat_id, message_id,
+            f"❌ *Rejected:* `{pending.tool_name}`\n_{pending.context}_",
+        )
+        return {"status": "rejected", "tool_name": pending.tool_name}
+
+    return {"status": "unknown_action"}
+
+
+# ──────────────────────────────────────────────────
+# UTILITY
+# ──────────────────────────────────────────────────
+
+def _split_message(text: str) -> list[str]:
+    """Split long messages at paragraph boundaries."""
+    if len(text) <= MAX_MESSAGE_LENGTH:
+        return [text]
+    chunks = []
+    while text:
+        if len(text) <= MAX_MESSAGE_LENGTH:
+            chunks.append(text)
+            break
+        split_at = text.rfind("\n\n", 0, MAX_MESSAGE_LENGTH)
+        if split_at == -1:
+            split_at = text.rfind("\n", 0, MAX_MESSAGE_LENGTH)
+        if split_at == -1:
+            split_at = text.rfind(" ", 0, MAX_MESSAGE_LENGTH)
+        if split_at == -1:
+            split_at = MAX_MESSAGE_LENGTH
+        chunks.append(text[:split_at])
+        text = text[split_at:].lstrip()
+    return chunks
