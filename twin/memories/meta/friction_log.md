@@ -13,6 +13,29 @@
 
 ---
 
+### Entry 2026-03-28 — Message Loop Detection Failure
+- **Situation:** User sent identical message 8 times consecutively during Alpaca research session
+- **Friction:** Twin has no mechanism to detect message loops, break conversation state, or alert external systems. Can only refuse and explain repeatedly, burning tokens without resolution
+- **Root Cause:** No conversation state analysis, no loop detection algorithm, no external notification capability when anomalous patterns detected
+- **Would 1b solve this?** Yes — implement conversation pattern analysis to detect repetition (>3 identical messages = trigger), automatic Telegram notification to Nich: "Session stuck in loop, manual intervention needed", option to auto-terminate conversation after threshold
+- **Severity:** Workflow blocker (wastes tokens, prevents productive interaction, no escape mechanism)
+
+---
+
+### Entry 2026-03-28 — No --replace Flag for Qdrant Reindexing
+- **Situation:** Specific source document (e.g., build_bible.md) has evolved and needs reindexing in Qdrant. Want to delete old chunks and reindex in one atomic operation
+- **Friction:** Current chunk_and_upsert.py requires manual two-step process: (1) identify and delete old chunks via Qdrant UI or separate script, (2) run chunk_and_upsert.py. Error-prone, especially for partial updates where some chunks remain valid
+- **Root Cause:** chunk_and_upsert.py lacks a `--replace` flag to handle delete-and-reindex atomically for a specific source file
+- **Would 1b solve this?** Yes — add `--replace` flag to chunk_and_upsert.py: `python chunk_and_upsert.py --file build_bible.md --replace` deletes all points with `metadata.source = "build_bible.md"` then reindexes. Ensures clean slate, no stale chunks
+- **Severity:** Minor annoyance (manual workaround exists but tedious and error-prone)
+
+### Entry 2026-03-28 — No Automated Qdrant Sync for Dynamic Source Documents
+- **Situation:** Build documents (e.g., build_bible.md, session notes) evolve during development. Qdrant long-term memory needs to stay in sync as source documents change
+- **Friction:** Manual re-embedding and upserting required whenever source documents update. No automated pipeline to detect changes and refresh Qdrant indices
+- **Root Cause:** Phase 1a has no document watching or sync automation — Qdrant seeding was one-time manual process. No file change detection, no incremental updates
+- **Would 1b solve this?** Yes — automated sync pipeline: file watcher detects changes in `/docs/` → triggers re-embedding → upserts to Qdrant with versioning. Alternative: scheduled batch sync (nightly/weekly) with change detection via file hashes
+- **Severity:** Minor annoyance (impacts knowledge freshness, but manual sync is still possible)
+
 ### Entry 2026-03-23 — No Token Usage Visibility in CLI
 - **Situation:** Running multi-turn conversations, monitoring context window usage and API costs during development and testing
 - **Friction:** No visibility into cumulative input token count across conversation turns. Can't tell when approaching context limits or estimate session costs without manual calculation
@@ -48,3 +71,4 @@
 - **Root Cause:** Phase 1a stores only conversation turns, no structured decision logging or execution traces
 - **Would 1b solve this?** Yes — decision trace logging (reasoning → tool calls → outcomes), queryable decision history, execution replay capability
 - **Severity:** Capability gap (blocks trust-building and model improvement)
+- **Opportunity:** LangSmith has been shown to be a useful resource for agentic system tracing
