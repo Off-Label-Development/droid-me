@@ -3,7 +3,7 @@ anthropic>=0.49.0
 python-dotenv>=1.0.0
 
 # MCP client
-modelcontextprotocolLe1.0.0
+modelcontextprotocol>=1.0.0,<2.0 
 
 # Deep memory
 qdrant-client>=1.13.0
@@ -15,11 +15,9 @@ composio<1.0
 # websearch mcp
 tavily-python<1.0
 
-# Week 3+: Telegram
-python-telegram-bot>=21.0
-
-# Week 3+: Webhooks
+# Week 3+: Webhooks and Telegram bot
 flask>=3.0.0
+httpx>=0.28.0
 
 # Week 4+: File watcher
 watchdog>=4.0.0

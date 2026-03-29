@@ -258,6 +258,41 @@ Research and planning docs live in `docs/`:
 | `capability-framework.md` | How to evaluate the twin's maturity |
 
 ---
+## Asyncio Crash Course (2026-03-23)
+
+The core mental model: async lets your code wait for slow things (HTTP calls, DB queries) without blocking other work. In your twin, that's mainly Telegram API calls and Claude API calls happening while the webhook server stays responsive.
+
+**The three things that will bite you this week:**
+
+**1. You can't mix sync and async carelessly.** Your `main.py` agent loop is fully synchronous — `anthropic.Anthropic()` makes blocking HTTP calls. The Telegram bot needs async because it's firing off multiple HTTP requests (typing indicator, then the actual response, maybe a notification). That's why `webhook_server.py` runs an async event loop in a background thread and uses `asyncio.run_coroutine_threadsafe()` to bridge the two worlds. Don't try to `await` anything inside Flask route handlers directly — Flask is sync by default.
+
+**2. `await` only works inside `async def`.** If you see `RuntimeWarning: coroutine was never awaited`, you called an async function without `await`. This is the most common mistake:
+
+```python
+# Wrong — creates a coroutine object, never executes it
+send_message(chat_id, "hello")
+
+# Right
+await send_message(chat_id, "hello")
+```
+
+If you're in a sync context and need to call an async function, use:
+```python
+asyncio.run_coroutine_threadsafe(some_async_fn(), loop).result(timeout=30)
+```
+
+**3. `httpx.AsyncClient` must be used within async context.** That's why `telegram_bot.py` creates a new `async with httpx.AsyncClient()` per call. This is fine for your volume (you're the only user). Don't create a module-level async client — it gets messy with event loop lifecycle.
+
+**What you don't need to worry about yet:**
+
+- **Concurrency bugs** — you're the only user, so there's effectively one request in flight at a time. No race conditions to think about.
+- **`asyncio.gather()`** — useful for parallel calls, but you don't need it. Your flow is sequential: receive message → call agent → send response.
+- **Async database drivers** — Qdrant's Python client is sync, and that's fine. Don't go replacing it.
+- **ASGI / async Flask alternatives** — Switching to FastAPI or Quart would let you `await` directly in route handlers, which is cleaner. But it's a refactor with no payoff at your current scale. Flag it for later if the thread-bridging pattern starts feeling painful.
+
+**The one rule of thumb:** if you're inside an `async def`, use `await` for any I/O. If you're inside a regular `def`, don't try to call async functions — go through the bridge. Keep those two worlds separate and you'll be fine.
+
+---
 
 ## License
 
