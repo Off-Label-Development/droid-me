@@ -30,6 +30,7 @@ from twin.agent.tools_filesystem import (
     fs_write,
     fs_list,
 )
+from twin.agent.utils import format_user_message
 from twin.config.settings import ANTHROPIC_API_KEY, COMPOSIO_API_KEY, COMPOSIO_MCP_URL
 
 
@@ -277,7 +278,7 @@ def run_conversation() -> None:
             continue
 
         # ── Build message and call API ──────────────────────────
-        messages.append({"role": "user", "content": user_input})
+        messages.append({"role": "user", "content": format_user_message(user_input)})
 
         try:
             response = client.chat(
