@@ -24,6 +24,7 @@ import sys
 from threading import Thread
 
 from flask import Flask, request, abort, jsonify
+import httpx
 
 # Ensure project root is on path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -41,6 +42,7 @@ from twin.agent.main import (
     execute_tool,
     build_mcp_servers,
 )
+from twin.agent.utils import format_user_message
 from twin.config.settings import TELEGRAM_BOT_TOKEN
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
@@ -58,6 +60,7 @@ _system_prompt: str = ""
 _mcp_servers: list = []
 _messages: list[dict] = []           # Conversation history (persists within process)
 _event_loop: asyncio.AbstractEventLoop = None  # type: ignore
+_seen_update_ids: set[int] = set()   # Dedup Telegram retries by update_id
 
 
 def _init_agent():
@@ -87,7 +90,7 @@ async def handle_message(user_text: str) -> str:
     """
     global _messages
 
-    _messages.append({"role": "user", "content": user_text})
+    _messages.append({"role": "user", "content": format_user_message(user_text)})
 
     try:
         response = _client.chat(
@@ -233,20 +236,40 @@ def create_app() -> Flask:
                 abort(403)
 
         update = request.get_json(force=True)
-        logger.info(f"Telegram update: {update.get('update_id', '?')}")
+        update_id = update.get("update_id")
 
-        # Run async handler in the event loop
-        future = asyncio.run_coroutine_threadsafe(
-            handle_update(update, agent_fn=handle_message, admin_commands=admin_commands),
-            _event_loop,
-        )
-        try:
-            result = future.result(timeout=120)  # 2 min timeout for agent calls
-            logger.info(f"Update result: {result.get('status', '?')}")
-        except Exception as e:
-            logger.exception(f"Failed to process update: {e}")
+        # Dedup — Telegram retries the same update_id if we don't respond within 60s.
+        # Drop silently; the original is already being processed.
+        if update_id in _seen_update_ids:
+            logger.info(f"Telegram update: {update_id} (duplicate — dropped)")
+            return jsonify({"ok": True})
+        _seen_update_ids.add(update_id)
+        logger.info(f"Telegram update: {update_id}")
 
-        # Telegram expects 200 OK quickly
+        # Immediate acknowledgment — before the background thread starts
+        chat_id = update.get("message", {}).get("chat", {}).get("id")
+        if chat_id:
+            httpx.post(
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+                json={"chat_id": chat_id, "text": "Message received. Processing..."},
+                timeout=5,
+            )
+             # TODO: This functionality should be moved to handle_message or other location in telegram_bot.py in a cleaner implementation
+
+        # Fire and forget — return 200 immediately so Telegram doesn't retry.
+        # handle_update sends the response via sendMessage when done.
+        def _run():
+            future = asyncio.run_coroutine_threadsafe(
+                handle_update(update, agent_fn=handle_message, admin_commands=admin_commands),
+                _event_loop,
+            )
+            try:
+                result = future.result()  # No timeout — let the agent run as long as needed
+                logger.info(f"Update {update_id} result: {result.get('status', '?')}")
+            except Exception as e:
+                logger.exception(f"Failed to process update {update_id}: {e}")
+
+        Thread(target=_run, daemon=True).start()
         return jsonify({"ok": True})
 
     @app.route("/clear", methods=["POST"])

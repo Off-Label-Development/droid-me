@@ -1,40 +1,42 @@
 # Decisions Log
 
-## 2026-03-23 — Week 3 Telegram integration complete
+*Recent decisions (past 2 weeks). Older decisions archived in `/twin/memories/archive/`*
+
+---
+
+## 2026-03-30 — Active memory pruning executed
+- Archived Q1 decisions (Feb 25 - Mar 21) to `/twin/memories/archive/decisions_2026_Q1.md`
+- Condensed publication tree details in current_projects.md
+- Removed completed Week 2-3 tasks from task_queue.md
+- Rationale: Active memory footprint growing (~22KB), impacting context efficiency
+- Result: ~6KB reduction (~27% savings), cleaner working memory
+
+## 2026-03-30 — Publication Tree Research marked COMPLETE
+- Phase 4 (CV cross-reference) identified 7 additional conference abstracts/proceedings from PhD period
+- Total bibliography: 32+ publications (2010-2026)
+- PhD period: COMPREHENSIVE (14 publications, validated via CV)
+- Industry period: COMPREHENSIVE (5 publications)
+- Elephas period: COMPREHENSIVE at title/abstract level (13+ publications)
+- Refinement opportunity: 8-10 Elephas posters have partial author lists, can extract later if needed
+- Decision: Mark research COMPLETE, defer full author list extraction to "when needed"
+- Files stored in `/twin/outputs/research/publication_tree/RESEARCH_COMPLETE.md`
+
+## 2026-03-30 — CV cross-reference reveals 7 missing publications
+- User's CV (dated 2018-08-23) publications section identified 7 new publications our Phase 1-3 searches missed
+- 2 HRS conference proceedings (2011, 2012), 5 conference abstracts (SPIE, IEEE, HRS, 2013-2015)
+- Root cause: Phase 1-3 focused on PubMed/Google Scholar, missed standalone conference abstracts
+- Bibliography grows 25+ → 32+ publications (+28%)
+- PhD period now COMPREHENSIVE (all CV publications validated)
+
+## 2026-03-28 — Alpaca trading platform research complete
+- Comprehensive ecosystem analysis: API capabilities, paper trading, backtesting, integrations
+- Identified setup pipeline: Paper Only Account → alpaca-py development → backtest → paper validation → live deployment
+- Documented gaps: no slippage simulation in paper trading, 15min delay on free historical data, no native backtesting framework
+- Full report stored in `/twin/outputs/research/2026-03-28_alpaca_ecosystem/`
+
+## 2026-03-28 — Week 3 Telegram integration complete
 - Telegram bot successfully created and connected
 - Message handling operational via Telegram interface
 - Remote access validated from phone
-- Week 3 milestone achieved ahead of schedule
+- Week 3 milestone achieved
 - Moving to Week 4 polish phase
-
-## 2026-03-21 — Qdrant successfully seeded with build documents
-- Manual seeding completed as workaround for initial indexing
-- qdrant_search validated with cost-viability and API cost model queries
-- Retrieved relevant content with good semantic matching (scores 0.51-0.58)
-- Long-term memory layer now operational
-- Next: Composio authentication (GitHub + Gmail)
-
-## 2026-03-21 — All 6 MCP tools validated
-- qdrant_search: Working (seed documents now indexed)
-- qdrant_upsert: Working (stored test decision successfully)
-- tavily_search: Working (retrieved Claude Opus 4.6 pricing)
-- tavily_extract: Working (pulled full Anthropic pricing page)
-- fs_read/fs_write/fs_list: Working (tested 2026-03-05 and 2026-03-21)
-
-## 2026-03-05 — Build Bible finalized
-- Architecture: Claude-native Phase 1a, pure Python + Anthropic SDK
-- Memory: Two-layer (working files + Qdrant)
-- Embeddings: nomic-embed-text via Ollama (self-hosted)
-- MCP: 4 slots (Qdrant, Filesystem, Tavily, Composio) + 1 reserved
-- Budget: $13-38/month confirmed
-- No framework (LangGraph deferred to Phase 2)
-
-## 2026-02-28 — Tavily selected for web search (Session 3.3)
-- Brave eliminated free tier Feb 12, 2026
-- Tavily: 1,000 free credits/month, no CC required
-- SearXNG as upgrade path when credits become constraint
-
-## 2026-02-25 — Composio selected for platform MCP (Session 3.2)
-- Replaces dedicated GitHub MCP server
-- Absorbs Gmail + Google Drive into single connection
-- Saved ~10-15 hours of build time

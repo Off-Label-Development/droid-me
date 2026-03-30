@@ -3,7 +3,7 @@
 ## Model Routing
 - **Haiku 4.5** (`claude-haiku-4-5-20251001`) — classification, routing, simple extraction
 - **Sonnet 4.5** (`claude-sonnet-4-5-20250929`) — default workhorse for research, drafts, code review
-- **Opus 4.6** (`claude-opus-4-6`) — architecture, strategy, complex debugging, deep reasoning
+- **Opus 4.6** (`claude-opus-4-6`) — architecture, strategy, complex debugging, deep reasoning, deep research
 - **Sonnet via Batch API** — scheduled jobs (digests, indexing) at 50% discount
 
 ## Languages

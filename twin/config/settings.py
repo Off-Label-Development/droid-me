@@ -22,7 +22,7 @@ MODEL_SONNET = "claude-sonnet-4-5-20250929"
 MODEL_OPUS = "claude-opus-4-6"
 
 DEFAULT_MODEL = MODEL_SONNET
-MAX_TOKENS_DEFAULT = 4096
+MAX_TOKENS_DEFAULT = 18000
 
 # ── Paths ───────────────────────────────────────────────────────
 PROJECT_ROOT = Path(_project_root)

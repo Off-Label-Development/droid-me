@@ -13,6 +13,25 @@
 
 ---
 
+### Entry 2026-03-30 — No Native PDF/Document Processing Capability
+- **Situation:** CV cross-reference task requires processing user's CV (likely PDF format). User asked "can you read PDFs?" to understand workflow for document sharing
+- **Friction:** Twin cannot directly process PDFs, Word documents, or other binary file formats. Workarounds: (1) user manually extracts text, (2) PDF hosted at URL (use tavily_extract, but often fails due to access protection), (3) user converts to .txt first. All add friction and manual steps
+- **Root Cause:** No document processing tools in current MCP stack. Filesystem MCP only handles plain text. Tavily extract works for web PDFs but unreliable for protected/complex documents. Composio has potential document processing tools but not yet explored or configured
+- **Would 1b solve this?** Yes — explore Composio document processing capabilities (Google Drive integration could read PDFs, Word docs, etc.). Alternative: Add dedicated document processing MCP or Python library (PyPDF2, python-docx, etc.) for local file handling. Would enable: "Upload CV to Google Drive → twin reads directly" or "Point to local PDF → twin extracts text"
+- **Severity:** Workflow blocker (forces manual text extraction for common document formats, breaks seamless collaboration flow)
+- **Opportunity:** Composio already connected, may have Google Drive file reading tools. Investigate COMPOSIO_SEARCH_TOOLS for document processing capabilities before building custom solution
+
+---
+
+### Entry 2026-03-29 — No Datetime Context in Conversation
+- **Situation:** Recording decisions and events in memory files with accurate timestamps. Twin reviewing its own memory and correctly interpreting "when did this happen?"
+- **Friction:** Twin has no reliable current datetime in context. Infers dates from memory files, leading to incorrect timestamps (e.g., dated Telegram completion and Alpaca research as 2026-03-23 when both occurred 2026-03-28). Creates drift between actual events and recorded history
+- **Root Cause:** No datetime injection mechanism in conversation loop. Twin relies on memory file dates or inference, which is fragile and error-prone
+- **Would 1b solve this?** Yes — inject current datetime into every conversation turn. Options: (1) CLI prepends datetime to user message, (2) Telegram bot adds datetime metadata, (3) dynamic system message block at conversation start. Provides accurate temporal grounding for all decisions and logging
+- **Severity:** Workflow blocker (undermines memory accuracy, creates false history, impacts time-based reasoning)
+
+---
+
 ### Entry 2026-03-28 — Message Loop Detection Failure
 - **Situation:** User sent identical message 8 times consecutively during Alpaca research session
 - **Friction:** Twin has no mechanism to detect message loops, break conversation state, or alert external systems. Can only refuse and explain repeatedly, burning tokens without resolution

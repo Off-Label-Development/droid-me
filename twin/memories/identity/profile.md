@@ -5,10 +5,16 @@
 **Core value:** Endeavors must leave the planet and all its inhabitants better off.
 
 ## Professional
-- Data Scientist / Software Engineer at Elephas Biosciences (W-2)
-- PhD Biomedical Engineering (UT Austin), BS Physics (University of Utah)
-- Technical stack: Python, MLflow, Docker, Databricks, biomedical analytics
+- Principal AI Scientist & Developer at Elephas Biosciences (W-2, 2019-present)
+- PhD Biomedical Engineering (UT Austin, 2016), BS Physics (University of Utah)
+- Technical stack: Python, MLflow, Docker, Databricks, biomedical analytics, ex vivo tumor profiling
 - Financial goal: $5M net worth by 55, financial independence
+
+## Publications (2010-2026)
+- **32+ total publications:** 8 peer-reviewed articles, 18+ conference presentations, 2 book chapters, 2 white papers
+- **Research evolution:** Photoacoustic imaging (PhD) → Live-cell platforms (industry) → Immunotherapy prediction (Elephas)
+- **Recent highlight:** J Transl Med 2026 platform paper (27 co-authors, clinical trials ELEPHAS-01/02/04)
+- **Conference presence:** Regular presenter at AACR, SITC (2022-2026)
 
 ## Partner
 Works in mental health — relevant context for healthcare venture alignment.
