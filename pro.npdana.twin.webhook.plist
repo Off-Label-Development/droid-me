@@ -1,0 +1,147 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
+    "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+
+<!--
+    pro.npdana.twin.webhook.plist — launchd LaunchDaemon
+    =====================================================
+
+    PURPOSE:
+        Keeps the twin webhook server running at all times — surviving reboots,
+        crashes, and terminal closes. Unlike a LaunchAgent (which only starts
+        after you log in), a LaunchDaemon starts at system boot, before any
+        user session exists. This is critical for a machine left unattended
+        while abroad: a power blip, kernel panic, or macOS update that forces
+        a reboot will bring the twin back online automatically without anyone
+        touching the keyboard.
+
+    HOW IT WORKS:
+        launchd reads this file at boot and takes ownership of the process.
+        If the process exits for any reason (crash, OOM, unhandled exception),
+        launchd restarts it automatically via KeepAlive. Stdout and stderr are
+        redirected to log files readable remotely over Tailscale SSH.
+
+    PLACEMENT:
+        /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+
+    DEPLOYMENT COMMANDS:
+        # Install (run once, or after editing this file)
+        sudo cp pro.npdana.twin.webhook.plist /Library/LaunchDaemons/
+        sudo chmod 644 /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+        sudo chown root:wheel /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+        sudo launchctl load /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+
+        # Check it's running
+        sudo launchctl list | grep twin
+
+        # View live logs remotely (over Tailscale SSH)
+        tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook.log
+        tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_error.log
+
+        # Restart after code changes
+        sudo launchctl unload /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+        sudo launchctl load   /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+
+        # Stop (temporarily, does not persist across reboot)
+        sudo launchctl stop pro.npdana.twin.webhook
+
+        # Disable permanently (survives reboot)
+        sudo launchctl unload -w /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
+
+    WHAT IT DOES NOT DO:
+        - Does not wait for Tailscale to be fully connected before starting.
+          Flask will bind to port 8443 regardless. Tailscale Funnel routes
+          traffic to it once the tunnel is established. This is fine — Flask
+          is ready before Tailscale needs it.
+        - Does not manage Docker (Qdrant + Ollama). Those are handled by
+          Docker's own restart policy (restart: unless-stopped in compose).
+          They start independently of this daemon.
+-->
+
+<plist version="1.0">
+<dict>
+
+    <!-- ── Identity ──────────────────────────────────────────────────────── -->
+
+    <!-- Unique reverse-DNS label. Used in launchctl list and log output. -->
+    <key>Label</key>
+    <string>pro.npdana.twin.webhook</string>
+
+    <!-- ── What to run ───────────────────────────────────────────────────── -->
+
+    <!--
+        ProgramArguments is the exact command launchd executes. We call the
+        shell wrapper rather than Python directly for two reasons:
+          1. The wrapper sources .env before Python starts, guaranteeing
+             API keys are in the environment before any import runs.
+          2. The wrapper validates that .env and the venv exist, failing fast
+             with a clear error message rather than a cryptic Python traceback.
+
+        All paths must be absolute — launchd has no shell PATH.
+    -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/bin/bash</string>
+        <string>/Users/nicholasdana/git/personal/droid-me/start_webhook.sh</string>
+    </array>
+
+    <!-- Working directory for the process. Matches PROJECT_ROOT in the script. -->
+    <key>WorkingDirectory</key>
+    <string>/Users/nicholasdana/git/personal/droid-me</string>
+
+    <!-- ── Who runs it ────────────────────────────────────────────────────── -->
+
+    <!--
+        Run as your user account, not root. The daemon starts at boot (system
+        level) but executes with your permissions. This means it can read your
+        home directory, your venv, and your project files — without the security
+        risk of running a Flask server and Anthropic API client as root.
+    -->
+    <key>UserName</key>
+    <string>nicholasdana</string>
+
+    <!-- ── When to start ─────────────────────────────────────────────────── -->
+
+    <!-- Start immediately when this plist is loaded (boot or manual load). -->
+    <key>RunAtLoad</key>
+    <true/>
+
+    <!--
+        Restart automatically if the process exits for any reason.
+        This covers crashes, unhandled exceptions, OOM kills, and manual
+        stop via `launchctl stop`. The process will restart with a brief
+        delay (default ~10 seconds) to avoid tight restart loops on
+        persistent failures.
+    -->
+    <key>KeepAlive</key>
+    <true/>
+
+    <!--
+        Throttle restarts to at most once every 10 seconds. Without this,
+        a boot-time crash loop (e.g., missing dependency) would hammer the
+        system. If the process crashes faster than 10s, launchd backs off.
+    -->
+    <key>ThrottleInterval</key>
+    <integer>10</integer>
+
+    <!-- ── Logs ──────────────────────────────────────────────────────────── -->
+
+    <!--
+        Capture all stdout and stderr to rotating-friendly log files.
+        The start_webhook.sh script echoes a startup banner to stdout,
+        and the Flask/Python process writes structured logs there too.
+
+        To read remotely:
+            ssh nicholasdana@<tailscale-ip> tail -f \
+              /Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log
+
+        The twin/memories/logs/ directory is created by start_webhook.sh at launch.
+    -->
+    <key>StandardOutPath</key>
+    <string>/Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log</string>
+
+    <key>StandardErrorPath</key>
+    <string>/Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook_error.log</string>
+
+</dict>
+</plist>
