@@ -13,6 +13,16 @@
 
 ---
 
+### Entry 2026-04-03 — No Interactive Web Capability
+- **Situation:** Civic outreach project required looking up state/federal representatives via interactive district lookup tools (e.g., leg.colorado.gov/find-my-legislator, house.gov district finder). Also needed to use official contact forms for federal representatives
+- **Friction:** Cannot interact with web forms, JavaScript-driven tools, or interactive map interfaces. Web research limited to static page extraction and search results. Forces user to manually use interactive tools and provide results, or accept contact form URLs without ability to submit directly
+- **Root Cause:** Tavily extract and search work only on static content. No browser automation capability (Selenium, Playwright, etc.) available
+- **Would 1b solve this?** Yes — browser automation tool (Playwright/Selenium) would enable: (1) filling out web forms programmatically, (2) interacting with JavaScript-based lookup tools, (3) submitting contact forms directly. Would convert "here's the form URL" into "form submitted, confirmation received"
+- **Severity:** Workflow blocker (forces manual intervention for common government/official interactions, limits research thoroughness)
+- **Impact:** Identified during civic outreach Phase 1 — resulted in 2 major research errors (wrong districts) and inability to submit constituent contact forms autonomously
+
+---
+
 ### Entry 2026-03-30 — No Native PDF/Document Processing Capability
 - **Situation:** CV cross-reference task requires processing user's CV (likely PDF format). User asked "can you read PDFs?" to understand workflow for document sharing
 - **Friction:** Twin cannot directly process PDFs, Word documents, or other binary file formats. Workarounds: (1) user manually extracts text, (2) PDF hosted at URL (use tavily_extract, but often fails due to access protection), (3) user converts to .txt first. All add friction and manual steps
