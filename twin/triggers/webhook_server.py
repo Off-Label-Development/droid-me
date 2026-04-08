@@ -29,7 +29,7 @@ import httpx
 # Ensure project root is on path
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from twin.interfaces.telegram_bot import handle_update, send_notification
+from twin.interfaces.telegram_bot import handle_update, send_message, send_notification
 from twin.agent.dispatcher import ModelClient, ModelTier
 from twin.agent.system_prompt import build_system_prompt
 from twin.agent.tool_registry import should_proceed, classify_tool
@@ -268,6 +268,11 @@ def create_app() -> Flask:
                 logger.info(f"Update {update_id} result: {result.get('status', '?')}")
             except Exception as e:
                 logger.exception(f"Failed to process update {update_id}: {e}")
+                # Notify Telegram so infrastructure failures surface proactively
+                asyncio.run_coroutine_threadsafe(
+                    send_message(chat_id, f"⚠️ Infrastructure error on update {update_id}:\n```\n{str(e)[:500]}\n```"),
+                    _event_loop,
+    )
 
         Thread(target=_run, daemon=True).start()
         return jsonify({"ok": True})
@@ -315,8 +320,22 @@ def run_server():
     loop_thread = Thread(target=_start_event_loop, args=(_event_loop,), daemon=True)
     loop_thread.start()
 
-    # Initialize agent
-    _init_agent()
+    # Initialize agent — notify Telegram if startup fails so we don't have
+    # a zombie server running with a broken agent and no indication of why.
+    try:
+        _init_agent()
+    except Exception as e:
+        logger.exception(f"Agent initialization failed: {e}")
+        # No chat session exists yet at startup, so we send directly to the
+        # owner's user ID which doubles as their chat ID in a private bot.
+        asyncio.run_coroutine_threadsafe(
+            send_message(
+                int(TELEGRAM_ALLOWED_USER_ID),
+                f"🚨 *Twin failed to start*\n```\n{str(e)[:500]}\n```",
+            ),
+            _event_loop,
+        )
+        sys.exit(1)
 
     # Create and run Flask app
     app = create_app()
