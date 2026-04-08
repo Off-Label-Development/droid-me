@@ -9,10 +9,15 @@ services:
       - ./qdrant_data:/qdrant/storage
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:6333/healthz"]
+      # Uses /bin/bash + /dev/tcp instead of curl — qdrant's minimal image
+      # doesn't ship curl. This opens a TCP connection to port 6333; if it
+      # succeeds, the process is accepting connections. Not as thorough as an
+      # HTTP check but sufficient to detect a crashed or hung container.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/localhost/6333 && echo -e 'GET /healthz HTTP/1.0\r\n' >&3 && cat <&3 | grep -q '200 OK'"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 10s  # Grace period on container start before health checks begin
 
   ollama:
     image: ollama/ollama:latest
@@ -23,7 +28,10 @@ services:
       - ./ollama_data:/root/.ollama
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:11434/api/tags"]
+      # Same pattern — ollama also lacks curl. Checks port 11434 is accepting
+      # connections, which confirms the ollama serve process is running.
+      test: ["CMD", "/bin/bash", "-c", "exec 3<>/dev/tcp/localhost/11434 && echo -e 'GET /api/tags HTTP/1.0\r\n' >&3 && cat <&3 | grep -q '200 OK'"]
       interval: 30s
       timeout: 10s
       retries: 3
+      start_period: 20s  # Ollama loads models on startup — give it extra time
