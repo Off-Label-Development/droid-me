@@ -33,6 +33,8 @@ def load_working_memory(memory_dir: Optional[Path] = None) -> dict[str, str]:
             continue  # skip archived files for autoloading
         if 'friction_log.md' in relative.parts:
             continue  # skip friction log files for autoloading
+        if 'logs' in relative.parts:
+            continue  # skip logs for autoloading
         try:
             memories[str(relative)] = filepath.read_text(encoding="utf-8")
         except Exception as e:
