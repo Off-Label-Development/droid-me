@@ -59,8 +59,16 @@ _client: ModelClient = None          # type: ignore
 _system_prompt: str = ""
 _mcp_servers: list = []
 _messages: list[dict] = []           # Conversation history (persists within process)
+_current_model: ModelTier = ModelTier.SONNET  # Active model tier (switchable via /model)
 _event_loop: asyncio.AbstractEventLoop = None  # type: ignore
 _seen_update_ids: set[int] = set()   # Dedup Telegram retries by update_id
+
+# Maps the short alias used in the /model command to a ModelTier
+_MODEL_ALIASES: dict[str, ModelTier] = {
+    "haiku": ModelTier.HAIKU,
+    "sonnet": ModelTier.SONNET,
+    "opus": ModelTier.OPUS,
+}
 
 
 def _init_agent():
@@ -96,7 +104,7 @@ async def handle_message(user_text: str) -> str:
         response = _client.chat(
             messages=_messages,
             system=_system_prompt,
-            model=ModelTier.SONNET,
+            model=_current_model,
             tools=ALL_TOOL_DEFINITIONS,
             mcp_servers=_mcp_servers,
         )
@@ -172,7 +180,7 @@ async def handle_message(user_text: str) -> str:
         response = _client.chat(
             messages=_messages,
             system=_system_prompt,
-            model=ModelTier.SONNET,
+            model=_current_model,
             tools=ALL_TOOL_DEFINITIONS,
             mcp_servers=_mcp_servers,
         )
@@ -205,6 +213,7 @@ def create_app() -> Flask:
         return jsonify({
             "status": "ok",
             "agent": _client is not None,
+            "model": _current_model.value if _client is not None else None,
             "history_length": len(_messages),
         })
 
@@ -221,9 +230,30 @@ def create_app() -> Flask:
         _messages.clear()
         return {"status": "cleared"}
 
+    def _do_model_switch(model_name: str) -> dict:
+        """Switch the active model tier and reset conversation history.
+
+        Args:
+            model_name: One of 'haiku', 'sonnet', or 'opus' (case-insensitive).
+
+        Returns:
+            Dict with 'model' key on success, 'error' key on invalid name.
+        """
+        global _current_model, _messages
+        alias = model_name.strip().lower()
+        tier = _MODEL_ALIASES.get(alias)
+        if tier is None:
+            valid = ", ".join(_MODEL_ALIASES)
+            return {"error": f"Unknown model '{model_name}'. Valid options: {valid}"}
+        _current_model = tier
+        _messages.clear()
+        logger.info(f"Model switched to {tier.value} | history cleared")
+        return {"model": tier.value, "alias": alias}
+
     admin_commands = {
         "reload": _do_reload,
         "clear": _do_clear,
+        "model": _do_model_switch,
     }
 
     @app.route("/telegram", methods=["POST"])
