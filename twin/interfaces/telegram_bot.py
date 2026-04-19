@@ -253,12 +253,29 @@ async def handle_update(update: dict,
         await send_message(chat_id, "🧹 Conversation history cleared.")
         return {"status": "ok", "command": "clear"}
 
+    if text.strip().lower().startswith("/model") and admin_commands and "model" in admin_commands:
+        parts = text.strip().split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await send_message(chat_id, "Usage: `/model haiku|sonnet|opus`")
+            return {"status": "ok", "command": "model", "detail": "missing_arg"}
+        model_name = parts[1].strip()
+        result = admin_commands["model"](model_name)
+        if "error" in result:
+            await send_message(chat_id, f"❌ {result['error']}")
+            return {"status": "error", "command": "model", "detail": result["error"]}
+        await send_message(
+            chat_id,
+            f"🔄 *Model switched to {result['alias']}*\n`{result['model']}`\nContext reset.",
+        )
+        return {"status": "ok", "command": "model", "model": result["model"]}
+
     if cmd == "/help":
         await send_message(chat_id, (
             "*Commands:*\n"
             "/status — System info\n"
             "/reload — Reload memory + clear history\n"
             "/clear — Clear conversation history\n"
+            "/model haiku|sonnet|opus — Switch model + reset context\n"
             "/help — This message"
         ))
         return {"status": "ok", "command": "help"}
