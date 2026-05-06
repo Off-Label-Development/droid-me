@@ -43,9 +43,33 @@ from twin.agent.main import (
     build_mcp_servers,
 )
 from twin.agent.utils import format_user_message
-from twin.config.settings import TELEGRAM_BOT_TOKEN
+from twin.config.settings import TELEGRAM_BOT_TOKEN, MEMORIES_DIR, LOGS_DIR
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(name)s] %(message)s")
+# ── Logging setup ─────────────────────────────────────────────────────────────
+# twin.* operational events  → twin/memories/logs/webhook.log  (in fs_read scope)
+# werkzeug HTTP access logs  → twin/logs/webhook_access.log    (outside fs_read scope)
+_op_log_dir = MEMORIES_DIR / "logs"
+_op_log_dir.mkdir(parents=True, exist_ok=True)
+LOGS_DIR.mkdir(parents=True, exist_ok=True)
+
+_formatter = logging.Formatter("%(asctime)s [%(name)s] %(message)s")
+
+_op_handler = logging.FileHandler(_op_log_dir / "webhook.log")
+_op_handler.setFormatter(_formatter)
+
+_access_handler = logging.FileHandler(LOGS_DIR / "webhook_access.log")
+_access_handler.setFormatter(_formatter)
+
+# Root logger handles all twin.* and other app loggers
+logging.root.setLevel(logging.INFO)
+logging.root.addHandler(_op_handler)
+
+# Werkzeug HTTP access log routed exclusively to the access log file
+_werkzeug_logger = logging.getLogger("werkzeug")
+_werkzeug_logger.setLevel(logging.INFO)
+_werkzeug_logger.addHandler(_access_handler)
+_werkzeug_logger.propagate = False
+
 logger = logging.getLogger("twin.webhook")
 
 WEBHOOK_PORT = int(os.getenv("WEBHOOK_PORT", "8443"))

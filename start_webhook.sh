@@ -33,13 +33,16 @@
 PROJECT_ROOT="/Users/nicholasdana/git/personal/droid-me"
 VENV_PYTHON="${PROJECT_ROOT}/.venv/bin/python"
 ENV_FILE="${PROJECT_ROOT}/.env"
-LOG_DIR="${PROJECT_ROOT}/twin/memories/logs"
+OP_LOG_DIR="${PROJECT_ROOT}/twin/memories/logs"   # twin operational logs (fs_read scope)
+ACCESS_LOG_DIR="${PROJECT_ROOT}/twin/logs"         # werkzeug access logs (outside fs_read scope)
 
-# ── 2. Ensure log directory exists ───────────────────────────────────────────
-# The plist writes stdout/stderr here. If the directory doesn't exist at boot
-# time, launchd silently drops logs — harder to debug remotely.
+# ── 2. Ensure log directories exist ──────────────────────────────────────────
+# Python's FileHandlers create these automatically, but pre-creating them here
+# ensures the plist's StandardOutPath/StandardErrorPath (which launchd opens
+# before Python starts) never silently drop the startup banner.
 
-mkdir -p "${LOG_DIR}"
+mkdir -p "${OP_LOG_DIR}"
+mkdir -p "${ACCESS_LOG_DIR}"
 
 # ── 3. Verify critical files exist before proceeding ────────────────────────
 # Fail fast with a clear message rather than a confusing Python import error.
@@ -88,8 +91,10 @@ cd "${PROJECT_ROOT}" || exit 1
 
 # ── 7. Launch the webhook server ─────────────────────────────────────────────
 # -m twin.triggers.webhook_server runs the module as __main__, identical to
-# how you'd invoke it manually from the terminal. stdout and stderr are
-# captured by launchd and written to the log files defined in the plist.
+# how you'd invoke it manually from the terminal. Python's logging module
+# writes twin.* events to twin/memories/logs/webhook.log and werkzeug HTTP
+# access logs to twin/logs/webhook_access.log. The startup banner below
+# (echo lines) still goes to the plist's StandardOutPath as a fallback.
 
 echo "Starting twin webhook server at $(date)"
 echo "Project root: ${PROJECT_ROOT}"
