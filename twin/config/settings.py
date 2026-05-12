@@ -32,6 +32,7 @@ OUTPUTS_DIR = TWIN_ROOT / "outputs"
 INBOX_DIR = TWIN_ROOT / "inbox"
 SCRATCH_DIR = TWIN_ROOT / "scratch"
 DOCS_DIR = PROJECT_ROOT / "docs"
+LOGS_DIR = TWIN_ROOT / "logs"  # HTTP access logs — outside twin fs_read scope
 
 # ── Infrastructure ──────────────────────────────────────────────
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")

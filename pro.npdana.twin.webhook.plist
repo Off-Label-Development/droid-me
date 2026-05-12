@@ -35,8 +35,8 @@
         sudo launchctl list | grep twin
 
         # View live logs remotely (over Tailscale SSH)
-        tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook.log
-        tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_error.log
+        tail -f /Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log
+        tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_access.log
 
         # Restart after code changes
         sudo launchctl unload /Library/LaunchDaemons/pro.npdana.twin.webhook.plist
@@ -127,21 +127,31 @@
     <!-- ── Logs ──────────────────────────────────────────────────────────── -->
 
     <!--
-        Capture all stdout and stderr to rotating-friendly log files.
-        The start_webhook.sh script echoes a startup banner to stdout,
-        and the Flask/Python process writes structured logs there too.
+        Python's logging module now writes directly to two separate files:
+          - twin/memories/logs/webhook.log     — twin.* operational events
+                                                 (accessible via twin fs_read)
+          - twin/logs/webhook_access.log       — werkzeug HTTP access log
+                                                 (outside twin fs_read scope)
 
-        To read remotely:
-            ssh nicholasdana@<tailscale-ip> tail -f \
-              /Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log
+        StandardOutPath and StandardErrorPath here serve as a fallback for
+        output that bypasses the Python logger — specifically the startup banner
+        echoed by start_webhook.sh before Python is even running, plus any
+        truly unhandled writes to the raw file descriptors.
 
-        The twin/memories/logs/ directory is created by start_webhook.sh at launch.
+        To read remotely over Tailscale SSH:
+            # Twin operational events (self-diagnosis safe):
+            tail -f /Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log
+
+            # HTTP access log (werkzeug 404 noise from internet scanners):
+            tail -f /Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_access.log
+
+        Both directories are created by start_webhook.sh at launch.
     -->
     <key>StandardOutPath</key>
-    <string>/Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook.log</string>
+    <string>/Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_access.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/Users/nicholasdana/git/personal/droid-me/twin/memories/logs/webhook_error.log</string>
+    <string>/Users/nicholasdana/git/personal/droid-me/twin/logs/webhook_access.log</string>
 
 </dict>
 </plist>
