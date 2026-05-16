@@ -17,9 +17,9 @@ for p in _env_paths:
         break
 
 # ── Model identifiers ──────────────────────────────────────────
-MODEL_HAIKU = "claude-haiku-4-5-20251001"
-MODEL_SONNET = "claude-sonnet-4-5-20250929"
-MODEL_OPUS = "claude-opus-4-6"
+MODEL_HAIKU = "claude-haiku-4-5"
+MODEL_SONNET = "claude-sonnet-4-6"
+MODEL_OPUS = "claude-opus-4-7"
 
 DEFAULT_MODEL = MODEL_SONNET
 MAX_TOKENS_DEFAULT = 18000
