@@ -99,6 +99,7 @@ python -m twin.agent.main
 | `quit` / `exit` | End session |
 | `clear` | Reset conversation history (keeps memory) |
 | `reload` | Refresh working memory from disk without restarting |
+| `model <model-name.` | Restart conversation with new model ( opus / sonnet / haiku ) |
 
 ---
 
