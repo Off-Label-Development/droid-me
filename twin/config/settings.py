@@ -51,6 +51,8 @@ COMPOSIO_API_KEY = os.getenv("COMPOSIO_API_KEY", "")
 COMPOSIO_MCP_URL = os.getenv("COMPOSIO_MCP_URL", "")
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_ALLOWED_USER_ID = os.getenv("TELEGRAM_ALLOWED_USER_ID", "")
+LANGSMITH_API_KEY = os.getenv("LANGSMITH_API_KEY", "")
+LANGSMITH_PROJECT = os.getenv("LANGSMITH_PROJECT", "twin-agent")
 
 # ── Operational limits ──────────────────────────────────────────
 MAX_WORKING_MEMORY_TOKENS = 3000  # per file, for archival threshold

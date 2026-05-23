@@ -42,7 +42,7 @@ SESSION_STATS_PATH = SCRATCH_DIR / "session_stats.json"
 
 @dataclass
 class SessionStats:
-    """Running token usage for one agent session."""
+    """Running token usage and tool call metrics for one agent session."""
 
     session_id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
     model: str = ""
@@ -54,6 +54,13 @@ class SessionStats:
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     total_cost_usd: float = 0.0
+    # Per-session tool call summary (populated by tool_tracer.traced_execute_tool)
+    tool_calls: dict = field(default_factory=lambda: {
+        "total": 0,
+        "by_tool": {},
+        "failures": [],
+        "last_called": "",
+    })
     # Thresholds already notified this session (avoids repeat alerts)
     _alerted_thresholds: set = field(default_factory=set, repr=False)
 
@@ -149,6 +156,7 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
         "context_window": context_window,
         "percent_used": round(percent_used, 1),
         "total_cost_usd": round(stats.total_cost_usd, 6),
+        "tool_calls": stats.tool_calls,
     }
 
     try:
