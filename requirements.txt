@@ -21,3 +21,6 @@ httpx>=0.28.0
 
 # Week 4+: File watcher
 watchdog>=4.0.0
+
+# Tool call tracing — optional (requires LANGSMITH_API_KEY in .env)
+langsmith>=0.8.0

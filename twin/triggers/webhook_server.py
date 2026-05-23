@@ -43,6 +43,7 @@ from twin.agent.main import (
     build_mcp_servers,
 )
 from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
+from twin.agent.tool_tracer import traced_execute_tool
 from twin.agent.utils import format_user_message
 from twin.config.settings import TELEGRAM_BOT_TOKEN, MEMORIES_DIR, LOGS_DIR, TELEGRAM_ALLOWED_USER_ID
 
@@ -174,7 +175,13 @@ async def handle_message(user_text: str) -> str:
                 if can_proceed:
                     # autonomous or draft_notify
                     logger.info(f"Tool: {block.name}")
-                    result = execute_tool(block.name, block.input)
+                    result = traced_execute_tool(
+                        name=block.name,
+                        args=block.input,
+                        execute_fn=execute_tool,
+                        session_stats=_session_stats,
+                        session_id=_session_stats.session_id if _session_stats else None,
+                    )
 
                     # If draft_notify, send FYI to Telegram
                     if message and classify_tool(block.name) == "draft_notify":
