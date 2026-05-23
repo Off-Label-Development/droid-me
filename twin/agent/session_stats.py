@@ -35,9 +35,9 @@ CONTEXT_WINDOWS: dict[ModelTier, int] = {
 
 # ── Pricing: USD per million tokens ────────────────────────────
 TOKEN_COSTS: dict[ModelTier, dict[str, float]] = {
-    ModelTier.HAIKU:  {"input": 0.80,  "output": 4.00},
+    ModelTier.HAIKU:  {"input": 1.00,  "output": 5.00},
     ModelTier.SONNET: {"input": 3.00,  "output": 15.00},
-    ModelTier.OPUS:   {"input": 15.00, "output": 75.00},
+    ModelTier.OPUS:   {"input": 5.00,  "output": 25.00},
 }
 
 # Warn at these context-window fill percentages
