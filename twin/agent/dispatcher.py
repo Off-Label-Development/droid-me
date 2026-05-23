@@ -5,6 +5,7 @@ Keeps the Anthropic SDK behind a clean abstraction so the
 agent loop and tools never import `anthropic` directly.
 """
 
+import logging
 from enum import Enum
 from typing import Optional
 
@@ -17,6 +18,8 @@ from twin.config.settings import (
     MODEL_OPUS,
     MODEL_SONNET,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class ModelTier(Enum):
@@ -97,7 +100,10 @@ class ModelClient:
             model: ModelTier to use. Defaults to Sonnet.
             max_tokens: Maximum output tokens.
             tools: Tool definitions (Anthropic tool-use format).
-            mcp_servers: MCP server definitions (Composio format).
+            mcp_servers: MCP server definitions (Composio format). When set the
+                beta MCP endpoint is used. If the Anthropic API cannot reach the
+                MCP server the call is automatically retried without MCP so that
+                local tools (Qdrant, Tavily, Filesystem) continue to work.
         Returns:
             Full Anthropic Message object.
         """
@@ -113,6 +119,37 @@ class ModelClient:
         if mcp_servers:
             kwargs["mcp_servers"] = mcp_servers
             kwargs["extra_headers"] = {"anthropic-beta": "mcp-client-2025-04-04"} # Required header to pin MCP server version
-            return self._client.beta.messages.create(**kwargs)
-        else:
-            return self._client.messages.create(**kwargs)
+            try:
+                return self._client.beta.messages.create(**kwargs)
+            except anthropic.BadRequestError as e:
+                if _is_mcp_error(e):
+                    logger.warning(
+                        "MCP server unreachable or returned an error (%s). "
+                        "Falling back to non-MCP mode — Composio tools unavailable this turn.",
+                        _mcp_error_message(e),
+                    )
+                    kwargs.pop("mcp_servers")
+                    kwargs.pop("extra_headers", None)
+                    return self._client.messages.create(**kwargs)
+                raise
+        return self._client.messages.create(**kwargs)
+
+
+# ── MCP error helpers ───────────────────────────────────────────
+
+def _mcp_error_message(e: anthropic.BadRequestError) -> str:
+    """Extract the human-readable message from an Anthropic BadRequestError."""
+    body = getattr(e, "body", None)
+    if isinstance(body, dict):
+        return body.get("error", {}).get("message", str(e))
+    return str(e)
+
+
+def _is_mcp_error(e: anthropic.BadRequestError) -> bool:
+    """Return True when the error is caused by MCP server communication failure.
+
+    Detects the ``invalid_request_error`` with message
+    ``'Error while communicating with MCP server.'`` that the Anthropic API
+    returns when it cannot reach the configured MCP server URL.
+    """
+    return "mcp" in _mcp_error_message(e).lower()
