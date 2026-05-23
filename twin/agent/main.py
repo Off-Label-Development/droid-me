@@ -32,6 +32,7 @@ from twin.agent.tools_filesystem import (
 )
 from twin.agent.utils import format_user_message
 from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
+from twin.agent.tool_tracer import traced_execute_tool
 from twin.config.settings import ANTHROPIC_API_KEY, COMPOSIO_API_KEY, COMPOSIO_MCP_URL
 
 
@@ -146,7 +147,13 @@ def process_response(
                     if message:
                         print(f"  [{message}]")
                     print(f"  [Tool: {block.name}({json.dumps(block.input, default=str)[:100]}...)]")
-                    result = execute_tool(block.name, block.input)
+                    result = traced_execute_tool(
+                        name=block.name,
+                        args=block.input,
+                        execute_fn=execute_tool,
+                        session_stats=session_stats,
+                        session_id=session_stats.session_id if session_stats else None,
+                    )
                 else:
                     if message is None:
                         # Blocked tool
