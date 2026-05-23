@@ -57,5 +57,16 @@ MAX_WORKING_MEMORY_TOKENS = 3000  # per file, for archival threshold
 MAX_TOOL_CALLS_PER_TURN = 10
 CONVERSATION_MAX_TURNS = 50
 
+# ── Model pricing: USD per 1M tokens ───────────────────────────
+# Keys match the model identifier strings used by ModelTier (e.g. ModelTier.HAIKU.value).
+# Update values here when Anthropic revises pricing — no code changes needed elsewhere.
+MODEL_PRICING: dict[str, dict[str, float]] = {
+    MODEL_HAIKU:  {"input": 0.25,  "output": 1.25},
+    MODEL_SONNET: {"input": 3.00,  "output": 15.00},
+    MODEL_OPUS:   {"input": 15.00, "output": 75.00},
+}
+# ── Fallback pricing when a model is not in MODEL_PRICING ──────
+MODEL_PRICING_DEFAULT: dict[str, float] = {"input": 3.00, "output": 15.00}
+
 # ── Misc ───────────────────────────────────────────────────────
 QDRANT_DEDUP_THRESHOLD = 0.92  # Cosine similarity above this = near-duplicate
