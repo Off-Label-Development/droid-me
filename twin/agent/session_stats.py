@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from twin.agent.dispatcher import ModelTier
-from twin.config.settings import SCRATCH_DIR
+from twin.config.settings import MODEL_PRICING, MODEL_PRICING_DEFAULT, SCRATCH_DIR
 
 
 # ── Context window sizes per model tier (tokens) ───────────────
@@ -31,13 +31,6 @@ CONTEXT_WINDOWS: dict[ModelTier, int] = {
     ModelTier.HAIKU: 200_000,
     ModelTier.SONNET: 1_000_000,
     ModelTier.OPUS: 1_000_000,
-}
-
-# ── Pricing: USD per million tokens ────────────────────────────
-TOKEN_COSTS: dict[ModelTier, dict[str, float]] = {
-    ModelTier.HAIKU:  {"input": 1.00,  "output": 5.00},
-    ModelTier.SONNET: {"input": 3.00,  "output": 15.00},
-    ModelTier.OPUS:   {"input": 5.00,  "output": 25.00},
 }
 
 # Warn at these context-window fill percentages
@@ -60,6 +53,7 @@ class SessionStats:
     turns: int = 0
     total_input_tokens: int = 0
     total_output_tokens: int = 0
+    total_cost_usd: float = 0.0
     # Thresholds already notified this session (avoids repeat alerts)
     _alerted_thresholds: set = field(default_factory=set, repr=False)
 
@@ -102,8 +96,18 @@ def accumulate(
     if usage is None:
         return []
 
-    stats.total_input_tokens += getattr(usage, "input_tokens", 0)
-    stats.total_output_tokens += getattr(usage, "output_tokens", 0)
+    input_tokens = getattr(usage, "input_tokens", 0)
+    output_tokens = getattr(usage, "output_tokens", 0)
+    stats.total_input_tokens += input_tokens
+    stats.total_output_tokens += output_tokens
+
+    # Accumulate cost using the model tier for this specific call so that
+    # mid-session model switches are priced correctly.
+    costs = MODEL_PRICING.get(model_tier.value, MODEL_PRICING_DEFAULT)
+    stats.total_cost_usd += (
+        (input_tokens / 1_000_000) * costs["input"]
+        + (output_tokens / 1_000_000) * costs["output"]
+    )
 
     context_window = CONTEXT_WINDOWS.get(model_tier, CONTEXT_WINDOWS[ModelTier.SONNET])
     total = stats.total_input_tokens + stats.total_output_tokens
@@ -135,12 +139,6 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
     total_tokens = stats.total_input_tokens + stats.total_output_tokens
     percent_used = (total_tokens / context_window) * 100 if context_window else 0.0
 
-    costs = TOKEN_COSTS.get(model_tier, TOKEN_COSTS[ModelTier.SONNET])
-    cost_usd = (
-        (stats.total_input_tokens / 1_000_000) * costs["input"]
-        + (stats.total_output_tokens / 1_000_000) * costs["output"]
-    )
-
     payload: dict = {
         "session_id": stats.session_id,
         "model": stats.model,
@@ -150,7 +148,7 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
         "total_output_tokens": stats.total_output_tokens,
         "context_window": context_window,
         "percent_used": round(percent_used, 1),
-        "total_cost_usd": round(cost_usd, 4),
+        "total_cost_usd": round(stats.total_cost_usd, 6),
     }
 
     try:
