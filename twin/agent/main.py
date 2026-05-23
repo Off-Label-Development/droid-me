@@ -31,6 +31,7 @@ from twin.agent.tools_filesystem import (
     fs_list,
 )
 from twin.agent.utils import format_user_message
+from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
 from twin.config.settings import ANTHROPIC_API_KEY, COMPOSIO_API_KEY, COMPOSIO_MCP_URL
 
 
@@ -90,7 +91,9 @@ def process_response(
     system_prompt: str,
     tools: list[dict],
     mcp_servers: list[dict],
-) -> tuple[str, Any]:
+    session_stats: SessionStats | None = None,
+    model_tier: ModelTier | None = None,
+) -> tuple[str, Any, list[str]]:
     """Process a Claude response, handling tool use cycles.
 
     If Claude returns tool_use blocks, execute them and feed
@@ -103,11 +106,16 @@ def process_response(
         system_prompt: System prompt for follow-up calls.
         tools: Tool definitions.
         mcp_servers: MCP server definitions.
+        session_stats: Optional SessionStats to accumulate intermediate
+            API call usage into. The caller is responsible for accumulating
+            the initial response before calling this function.
+        model_tier: Model tier for token cost/context-window lookup.
     Returns:
-        Final text response from Claude.
+        Tuple of (final text response, final response object, threshold alerts).
     """
     max_iterations = 10  # Safety valve
     iteration = 0
+    tool_alerts: list[str] = []
 
     while response.stop_reason == "tool_use" and iteration < max_iterations:
         iteration += 1
@@ -172,6 +180,10 @@ def process_response(
             mcp_servers=mcp_servers,
         )
 
+        # Accumulate token usage from intermediate + final API responses
+        if session_stats is not None and model_tier is not None:
+            tool_alerts.extend(accumulate(session_stats, response, model_tier))
+
     # Extract final text
     text_parts = []
     for block in response.content:
@@ -183,7 +195,7 @@ def process_response(
     # Add final assistant message to history
     messages.append({"role": "assistant", "content": final_text})
 
-    return final_text, response
+    return final_text, response, tool_alerts
 
 def build_mcp_servers() -> list[dict]:
     if not COMPOSIO_MCP_URL or not COMPOSIO_API_KEY:
@@ -249,6 +261,7 @@ def run_conversation() -> None:
 
     # ── Conversation state ──────────────────────────────────────
     messages: list[dict] = []
+    session_stats = init_session(ModelTier.SONNET)
 
     print("\n" + "=" * 60)
     print("  TWIN AGENT — CLI Mode")
@@ -270,6 +283,7 @@ def run_conversation() -> None:
             break
         if user_input.lower() == "clear":
             messages.clear()
+            session_stats = init_session(ModelTier.SONNET)
             print("[Context cleared]")
             continue
         if user_input.lower() == "reload":
@@ -293,15 +307,25 @@ def run_conversation() -> None:
             messages.pop()  # Remove failed user message
             continue
 
+        # Accumulate token usage from the initial response
+        turn_alerts = accumulate(session_stats, response, ModelTier.SONNET)
+
         # ── Process response (handles tool use cycles) ──────────
-        assistant_text, final_response = process_response(
+        assistant_text, final_response, tool_alerts = process_response(
             client=client,
             response=response,
             messages=messages,
             system_prompt=system_prompt,
             tools=ALL_TOOL_DEFINITIONS,
             mcp_servers=mcp_servers,
+            session_stats=session_stats,
+            model_tier=ModelTier.SONNET,
         )
+        turn_alerts.extend(tool_alerts)
+
+        # Increment turn and persist stats
+        session_stats.turns += 1
+        write_stats(session_stats, ModelTier.SONNET)
 
         print(f"\nTwin > {assistant_text}\n")
 
@@ -310,10 +334,15 @@ def run_conversation() -> None:
             print(
                 f"  [{final_response.model} | "
                 f"in: {final_response.usage.input_tokens} | "
-                f"out: {final_response.usage.output_tokens}]"
+                f"out: {final_response.usage.output_tokens} | "
+                f"session: {session_stats.total_input_tokens + session_stats.total_output_tokens:,} tokens]"
             )
             print()
-        
+
+        # Print context threshold alerts
+        for alert in turn_alerts:
+            print(f"  {alert}")
+
         # After each response, print actual message history size
         total_chars = sum(
             len(str(m.get("content", ""))) 

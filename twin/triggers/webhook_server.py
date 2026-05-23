@@ -42,8 +42,9 @@ from twin.agent.main import (
     execute_tool,
     build_mcp_servers,
 )
+from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
 from twin.agent.utils import format_user_message
-from twin.config.settings import TELEGRAM_BOT_TOKEN, MEMORIES_DIR, LOGS_DIR
+from twin.config.settings import TELEGRAM_BOT_TOKEN, MEMORIES_DIR, LOGS_DIR, TELEGRAM_ALLOWED_USER_ID
 
 # ── Logging setup ─────────────────────────────────────────────────────────────
 # twin.* operational events  → twin/memories/logs/webhook.log  (in fs_read scope)
@@ -84,6 +85,7 @@ _system_prompt: str = ""
 _mcp_servers: list = []
 _messages: list[dict] = []           # Conversation history (persists within process)
 _current_model: ModelTier = ModelTier.SONNET  # Active model tier (switchable via /model)
+_session_stats: "SessionStats | None" = None  # Token usage tracker
 _event_loop: asyncio.AbstractEventLoop = None  # type: ignore
 _seen_update_ids: set[int] = set()   # Dedup Telegram retries by update_id
 
@@ -97,10 +99,11 @@ _MODEL_ALIASES: dict[str, ModelTier] = {
 
 def _init_agent():
     """Initialize the twin agent (called once on server start)."""
-    global _client, _system_prompt, _mcp_servers
+    global _client, _system_prompt, _mcp_servers, _session_stats
     _client = ModelClient()
     _system_prompt = build_system_prompt(include_memory=True)
     _mcp_servers = build_mcp_servers()
+    _session_stats = init_session(_current_model)
     logger.info(f"Agent initialized | system prompt: {len(_system_prompt)} chars")
     logger.info(f"MCP servers: {len(_mcp_servers)} configured")
     logger.info(f"Tools: {[t['name'] for t in ALL_TOOL_DEFINITIONS]}")
@@ -120,9 +123,12 @@ async def handle_message(user_text: str) -> str:
     instead of printing. Shares the same tool dispatch and
     process_response logic.
     """
-    global _messages
+    global _messages, _session_stats
 
     _messages.append({"role": "user", "content": format_user_message(user_text)})
+
+    # Collect threshold alerts across all API calls in this turn
+    turn_alerts: list[str] = []
 
     try:
         response = _client.chat(
@@ -135,6 +141,9 @@ async def handle_message(user_text: str) -> str:
     except Exception as e:
         _messages.pop()  # Remove failed message
         raise
+
+    # Accumulate usage from initial response
+    turn_alerts.extend(accumulate(_session_stats, response, _current_model))
 
     # Process tool use cycles (mirrors main.py process_response)
     max_iterations = 10
@@ -209,18 +218,38 @@ async def handle_message(user_text: str) -> str:
             mcp_servers=_mcp_servers,
         )
 
+        # Accumulate usage from tool follow-up response
+        turn_alerts.extend(accumulate(_session_stats, response, _current_model))
+
     # Extract final text
     text_parts = [block.text for block in response.content if block.type == "text"]
     final_text = "\n".join(text_parts) if text_parts else "[No text response]"
 
     _messages.append({"role": "assistant", "content": final_text})
 
+    # Increment turn counter and persist stats
+    _session_stats.turns += 1
+    write_stats(_session_stats, _current_model)
+
     # Log token usage
     if response.usage:
         logger.info(
             f"{response.model} | "
-            f"in: {response.usage.input_tokens} | out: {response.usage.output_tokens}"
+            f"in: {response.usage.input_tokens} | out: {response.usage.output_tokens} | "
+            f"session total: {_session_stats.total_input_tokens + _session_stats.total_output_tokens:,} tokens "
+            f"({_session_stats.turns} turns)"
         )
+
+    # Send threshold alert notifications via Telegram
+    if turn_alerts:
+        _owner_id = int(TELEGRAM_ALLOWED_USER_ID) if TELEGRAM_ALLOWED_USER_ID else 0
+        if _owner_id:
+            for alert in turn_alerts:
+                logger.warning(f"Context threshold: {alert}")
+                try:
+                    await send_message(_owner_id, alert)
+                except Exception as e:
+                    logger.debug(f"Failed to send threshold alert: {e}")
 
     return final_text
 
@@ -234,24 +263,38 @@ def create_app() -> Flask:
 
     @app.route("/health", methods=["GET"])
     def health():
+        stats_summary = None
+        if _session_stats is not None:
+            from twin.agent.session_stats import CONTEXT_WINDOWS
+            ctx = CONTEXT_WINDOWS.get(_current_model, 200_000)
+            total = _session_stats.total_input_tokens + _session_stats.total_output_tokens
+            stats_summary = {
+                "session_id": _session_stats.session_id,
+                "turns": _session_stats.turns,
+                "total_tokens": total,
+                "percent_used": round((total / ctx) * 100, 1) if ctx else 0,
+            }
         return jsonify({
             "status": "ok",
             "agent": _client is not None,
             "model": _current_model.value if _client is not None else None,
             "history_length": len(_messages),
+            "session_stats": stats_summary,
         })
 
     # ── Admin commands (accessible via Telegram /commands) ──
     def _do_reload() -> dict:
-        global _system_prompt, _messages
+        global _system_prompt, _messages, _session_stats
         _system_prompt = build_system_prompt(include_memory=True)
         _messages.clear()
+        _session_stats = init_session(_current_model)
         logger.info(f"Reloaded system prompt ({len(_system_prompt)} chars)")
         return {"system_prompt_chars": len(_system_prompt)}
 
     def _do_clear() -> dict:
-        global _messages
+        global _messages, _session_stats
         _messages.clear()
+        _session_stats = init_session(_current_model)
         return {"status": "cleared"}
 
     def _do_model_switch(model_name: str) -> dict:
@@ -263,7 +306,7 @@ def create_app() -> Flask:
         Returns:
             Dict with 'model' key on success, 'error' key on invalid name.
         """
-        global _current_model, _messages
+        global _current_model, _messages, _session_stats
         alias = model_name.strip().lower()
         tier = _MODEL_ALIASES.get(alias)
         if tier is None:
@@ -271,6 +314,7 @@ def create_app() -> Flask:
             return {"error": f"Unknown model '{model_name}'. Valid options: {valid}"}
         _current_model = tier
         _messages.clear()
+        _session_stats = init_session(tier)
         logger.info(f"Model switched to {tier.value} | history cleared")
         return {"model": tier.value, "alias": alias}
 
