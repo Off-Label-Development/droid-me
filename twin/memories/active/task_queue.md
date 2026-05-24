@@ -8,15 +8,25 @@
 - **Purpose:** Provide visibility into session state; will also reveal whether Composio write reliability issue from May 16-22 is still present
 - **Blocking:** offlabel.dev deployment validation (can't confirm Composio writes are clean without observability)
 
+### 🔧 Composio Tool Instantiation — BROKEN (2026-05-24)
+- [ ] Investigate why Composio tools (GitHub, Gmail, etc.) are not appearing in active tool set
+- **Symptom:** Twin confirmed zero Composio tools visible in current Telegram session — only Qdrant, Tavily, and filesystem tools present
+- **Likely cause:** Recent updates (context/tool use tracking, /model command merge) may have broken tool registration or instantiation
+- **Dependency:** Needs exploration by Nich before Composio-dependent work (GitHub issue push, offlabel.dev deployment) can proceed
+
 ### 🔧 offlabel.dev — Testing & Deployment — BLOCKED (pending above)
 - [ ] Resolve deployment issues
 - [ ] Validate live site
-- **Dependency:** Transparency fixes above → then re-evaluate Composio write reliability
+- **Dependency:** Composio tool instantiation fix → then re-evaluate write reliability
 - **History:** May 16-22 build session hit Composio `successful: true` false positives on write ops (see interaction_patterns.md)
 
 ---
 
 ## Backlog / Ideas
+
+### GitHub Issues — Ready to Push (pending Composio fix)
+- [ ] `feat: add /context command for twin to query live token usage` → `droid-me` (file: `outputs/github_issues/context_usage_tool_issue.md`)
+- [ ] Test suite issue for `offlabel-dev` → needs reformatting before push (file: `outputs/github_issues/offlabel-dev_test_suite_issue.md`)
 
 ### Memory Cleanup
 - [ ] Remove premature Qdrant entry for Alpaca critical review (ID: `4303b5aa-674b-49ac-8054-10dcd496fc73`) — need delete function or manual DB access

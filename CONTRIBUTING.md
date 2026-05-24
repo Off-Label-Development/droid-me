@@ -140,7 +140,7 @@ def test_health_returns_200(self, client):
 ## Code style
 
 - **Python 3.11+** with type hints on all function signatures
-- **Docstrings** on all public functions
+- **Docstrings (Numpy-style) ** on all public functions
 - No framework dependencies — plain functions with typed inputs/outputs
 - Secrets always in `.env`, never in source code
 
