@@ -92,6 +92,83 @@ python tools/composio_auth.py
 python -m twin.agent.main
 ```
 
+## Testing
+
+The project ships with a full pytest suite covering unit, integration, and API layers. Coverage is enforced at **80%** minimum via CI.
+
+### Install test dependencies
+
+```bash
+# From your activated venv (after pip install -r requirements.txt)
+pip install -r requirements-test.txt
+```
+
+### Run the tests
+
+```bash
+# All tests with coverage (mirrors CI)
+pytest
+
+# Quick run — no coverage overhead
+pytest --no-cov -q
+
+# Single file or directory
+pytest tests/unit/test_dispatcher.py -v
+pytest tests/unit/ -v
+pytest tests/integration/ -v
+pytest tests/api/ -v
+```
+
+### Coverage reports
+
+`pytest` (with no extra flags) writes:
+- **Terminal summary** — missing lines printed inline  
+- **HTML report** — open `htmlcov/index.html` in a browser for a line-level breakdown
+
+```bash
+open htmlcov/index.html     # macOS
+xdg-open htmlcov/index.html  # Linux
+```
+
+### Test structure
+
+```
+tests/
+├── conftest.py                         # Shared fixtures (tmp memory dir, Anthropic stubs)
+├── unit/                               # Per-module, all external I/O mocked
+│   ├── test_dispatcher.py              # ModelTier routing, ModelClient (mock Anthropic)
+│   ├── test_memory_loader.py           # load_working_memory, format_memory_context
+│   ├── test_tool_registry.py           # classify_tool, should_proceed, audit_tools
+│   ├── test_tools_filesystem.py        # fs_read/write/list (patched roots)
+│   ├── test_tools_qdrant.py            # qdrant_search/upsert (mock Qdrant + Ollama)
+│   ├── test_tools_tavily.py            # tavily_search/extract (mock TavilyClient)
+│   ├── test_tool_tracer.py             # traced_execute_tool, _sanitize_args
+│   ├── test_session_stats.py           # accumulate, write_stats
+│   ├── test_telegram_bot.py            # handle_update, message splitting, approvals
+│   ├── test_setup_webhook.py           # setup_webhook.main()
+│   └── test_utils.py                   # format_user_message
+├── integration/                        # Multi-module flows, no external services
+│   ├── test_system_prompt.py           # build_system_prompt end-to-end
+│   ├── test_tool_execution.py          # execute_tool dispatch loop
+│   ├── test_main_process_response.py   # tool-use cycles, trust gating
+│   └── test_run_conversation.py        # CLI loop (quit, clear, reload, API error)
+└── api/                                # Flask test client — no live server needed
+    └── test_webhook_server.py          # /health, /telegram, /clear, /reload
+```
+
+### Key conventions
+
+- **No real API calls** in any test. Anthropic, Qdrant, Ollama, Tavily, and Telegram are fully mocked via `unittest.mock`.
+- **Filesystem tests patch the roots** — `WRITABLE_ROOTS`, `READABLE_ROOTS`, `TWIN_ROOT`, and `PROJECT_ROOT` on `twin.agent.tools_filesystem` are redirected to `tmp_path` so no real `/twin/` paths are touched.
+- **Test naming:** `test_<function>_<scenario>_<expected_outcome>` (e.g. `test_fs_read_missing_file_returns_error_string`)
+- **Async tests** use `@pytest.mark.asyncio` (configured globally via `asyncio_mode = auto` in `pytest.ini`)
+
+### CI
+
+Tests run automatically via GitHub Actions on every push to `main` and on every pull request. The workflow is defined in `.github/workflows/tests.yml`. A coverage HTML artifact is uploaded on every run (retained 14 days).
+
+---
+
 ## CLI Commands
 
 | Command | Effect |
@@ -109,14 +186,25 @@ python -m twin.agent.main
 droid-me/
 ├── CLAUDE.md                  # Context for Claude Code sessions
 ├── README.md                  # This file
+├── CONTRIBUTING.md            # Test patterns and contribution guide
 ├── docker-compose.yml         # Qdrant + Ollama (ports bound to localhost)
 ├── requirements.txt           # Python dependencies
+├── requirements-test.txt      # Test-only dependencies (pytest, pytest-cov, etc.)
+├── pytest.ini                 # pytest config — coverage threshold, asyncio mode
 ├── .env.example               # Template — copy to .env, add keys
+├── .github/
+│   └── workflows/
+│       └── tests.yml          # CI: runs pytest on every push/PR
 ├── docs/                      # Research & planning documents
 ├── tools/                     # Utility scripts (run directly, not via twin)
 │   ├── chunk_and_upsert.py    # Chunk markdown docs + upsert to Qdrant
 │   ├── composio_auth.py       # One-time Composio OAuth setup
 │   └── composio_add_toolkit.py # Add a new Composio toolkit after initial setup
+├── tests/                     # pytest test suite (82% coverage)
+│   ├── conftest.py            # Shared fixtures
+│   ├── unit/                  # Per-module unit tests
+│   ├── integration/           # Multi-module integration tests
+│   └── api/                   # Flask endpoint tests
 │
 └── twin/
     ├── agent/
