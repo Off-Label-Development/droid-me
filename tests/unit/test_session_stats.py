@@ -1,0 +1,170 @@
+"""Unit tests for twin.agent.session_stats.
+
+Covers:
+- init_session() creates a SessionStats with correct initial state
+- accumulate() updates token counts and cost
+- accumulate() emits alerts when thresholds are crossed
+- accumulate() does not re-emit already-crossed thresholds
+- accumulate() handles missing usage gracefully
+- write_stats() writes a valid JSON file
+- write_stats() is non-fatal when the scratch dir is unwritable
+"""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+
+from twin.agent.dispatcher import ModelTier
+from twin.agent.session_stats import (
+    ALERT_THRESHOLDS,
+    CONTEXT_WINDOWS,
+    SessionStats,
+    accumulate,
+    init_session,
+    write_stats,
+)
+from twin.config.settings import MODEL_PRICING
+
+
+# ── init_session ────────────────────────────────────────────────
+
+
+class TestInitSession:
+    def test_creates_session_stats(self):
+        stats = init_session(ModelTier.SONNET)
+        assert isinstance(stats, SessionStats)
+
+    def test_model_value_matches_tier(self):
+        stats = init_session(ModelTier.HAIKU)
+        assert stats.model == ModelTier.HAIKU.value
+
+    def test_initial_token_counts_are_zero(self):
+        stats = init_session(ModelTier.SONNET)
+        assert stats.total_input_tokens == 0
+        assert stats.total_output_tokens == 0
+
+    def test_initial_cost_is_zero(self):
+        stats = init_session(ModelTier.SONNET)
+        assert stats.total_cost_usd == 0.0
+
+    def test_initial_turns_is_zero(self):
+        stats = init_session(ModelTier.SONNET)
+        assert stats.turns == 0
+
+    def test_session_id_is_unique(self):
+        s1 = init_session(ModelTier.SONNET)
+        s2 = init_session(ModelTier.SONNET)
+        assert s1.session_id != s2.session_id
+
+
+# ── accumulate ──────────────────────────────────────────────────
+
+
+def _make_response(input_tokens: int = 100, output_tokens: int = 50) -> SimpleNamespace:
+    return SimpleNamespace(
+        usage=SimpleNamespace(input_tokens=input_tokens, output_tokens=output_tokens)
+    )
+
+
+class TestAccumulate:
+    def test_adds_input_tokens(self):
+        stats = init_session(ModelTier.SONNET)
+        accumulate(stats, _make_response(input_tokens=200, output_tokens=0), ModelTier.SONNET)
+        assert stats.total_input_tokens == 200
+
+    def test_adds_output_tokens(self):
+        stats = init_session(ModelTier.SONNET)
+        accumulate(stats, _make_response(input_tokens=0, output_tokens=75), ModelTier.SONNET)
+        assert stats.total_output_tokens == 75
+
+    def test_accumulates_across_multiple_calls(self):
+        stats = init_session(ModelTier.SONNET)
+        accumulate(stats, _make_response(100, 50), ModelTier.SONNET)
+        accumulate(stats, _make_response(200, 100), ModelTier.SONNET)
+        assert stats.total_input_tokens == 300
+        assert stats.total_output_tokens == 150
+
+    def test_calculates_cost(self):
+        stats = init_session(ModelTier.SONNET)
+        accumulate(stats, _make_response(1_000_000, 0), ModelTier.SONNET)
+        pricing = MODEL_PRICING[ModelTier.SONNET.value]
+        expected_cost = pricing["input"]  # 1M input tokens
+        assert abs(stats.total_cost_usd - expected_cost) < 0.001
+
+    def test_returns_empty_list_when_no_threshold_crossed(self):
+        stats = init_session(ModelTier.SONNET)
+        alerts = accumulate(stats, _make_response(10, 5), ModelTier.SONNET)
+        assert alerts == []
+
+    def test_emits_alert_when_threshold_crossed(self):
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+        # Push just past the first threshold (25%)
+        tokens_needed = int(context_window * 0.25) + 1
+        alerts = accumulate(
+            stats,
+            _make_response(tokens_needed, 0),
+            ModelTier.HAIKU,
+        )
+        assert len(alerts) >= 1
+        assert any("25" in a for a in alerts)
+
+    def test_does_not_repeat_already_alerted_threshold(self):
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+        tokens_needed = int(context_window * 0.25) + 1
+
+        # First call crosses 25%
+        accumulate(stats, _make_response(tokens_needed, 0), ModelTier.HAIKU)
+        # Second call — same threshold should NOT fire again
+        alerts2 = accumulate(stats, _make_response(10, 0), ModelTier.HAIKU)
+        assert not any("25" in a for a in alerts2)
+
+    def test_handles_missing_usage_gracefully(self):
+        stats = init_session(ModelTier.SONNET)
+        response_without_usage = SimpleNamespace()  # no .usage attribute
+        alerts = accumulate(stats, response_without_usage, ModelTier.SONNET)
+        assert alerts == []
+        assert stats.total_input_tokens == 0
+
+
+# ── write_stats ─────────────────────────────────────────────────
+
+
+class TestWriteStats:
+    def test_writes_valid_json(self, tmp_path: Path):
+        stats = init_session(ModelTier.SONNET)
+        stats.total_input_tokens = 500
+        stats.total_output_tokens = 250
+        stats.turns = 3
+
+        out_file = tmp_path / "session_stats.json"
+        import twin.agent.session_stats as ss_module
+        with patch.object(ss_module, "SESSION_STATS_PATH", out_file):
+            with patch.object(ss_module, "SCRATCH_DIR", tmp_path):
+                write_stats(stats, ModelTier.SONNET)
+
+        assert out_file.exists()
+        payload = json.loads(out_file.read_text(encoding="utf-8"))
+        assert payload["total_input_tokens"] == 500
+        assert payload["total_output_tokens"] == 250
+        assert payload["turns"] == 3
+        assert "session_id" in payload
+        assert "percent_used" in payload
+
+    def test_is_non_fatal_on_io_error(self, tmp_path: Path):
+        """write_stats() must never raise even when the path is invalid."""
+        stats = init_session(ModelTier.SONNET)
+
+        # Point at a path that cannot be created (file used as directory)
+        bad_dir = tmp_path / "not_a_dir.txt"
+        bad_dir.write_text("I am a file, not a dir", encoding="utf-8")
+        bad_path = bad_dir / "session_stats.json"
+
+        import twin.agent.session_stats as ss_module
+        with patch.object(ss_module, "SESSION_STATS_PATH", bad_path):
+            with patch.object(ss_module, "SCRATCH_DIR", bad_dir):
+                write_stats(stats, ModelTier.SONNET)  # Must not raise
