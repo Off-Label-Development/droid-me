@@ -4,6 +4,15 @@
 
 ---
 
+## 2026-05-23 — Phase 1b assessment: nanobot pivot can happen as soon as offlabel.dev resolves
+- Reviewed remaining Phase 1b backlog (5 items: memory retrieval validation, Drive writes, calendar search, multi-account support, troubleshooting docs)
+- **Finding:** None of the 5 backlog items are blockers — all are incremental surface-area expansions, not capability gaps
+- **Finding:** The two nanobot spikes (Qdrant MCP bridge + trust controls via lifecycle hooks) are the only real gate to a pivot decision
+- **Finding:** `/model` command merge closes the last model routing gap that was blocking nanobot consideration
+- **Decision:** June 1 checkpoint date was a placeholder — pull it forward as soon as offlabel.dev is resolved and transparency fixes land clean
+- **Sequence:** (1) Transparency/observability fixes done → (2) offlabel.dev resolved → (3) Run nanobot spikes immediately → (4) Go/no-go on pivot
+- **Phase 1b backlog items** can proceed in parallel with or after the nanobot decision; they're not architecture-dependent
+
 ## 2026-04-08 — Nanobot Phase 1b pivot deferred to June 1 checkpoint
 - Completed nanobot reassessment research (37.8K stars, daemon architecture, 10+ channels, MCP support)
 - Evaluated against Week 4 Tier 1 items (persistent server, error handling, Docker restart, Tailscale Funnel)
