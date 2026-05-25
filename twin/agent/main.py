@@ -33,6 +33,7 @@ from twin.agent.tools_filesystem import (
 from twin.agent.utils import format_user_message
 from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
 from twin.agent.tool_tracer import traced_execute_tool
+from twin.agent.context_snapshot import write_context_snapshot, generate_delta_report
 from twin.config.settings import ANTHROPIC_API_KEY, COMPOSIO_API_KEY, COMPOSIO_MCP_URL
 
 
@@ -94,6 +95,7 @@ def process_response(
     mcp_servers: list[dict],
     session_stats: SessionStats | None = None,
     model_tier: ModelTier | None = None,
+    turn: int = 0,
 ) -> tuple[str, Any, list[str]]:
     """Process a Claude response, handling tool use cycles.
 
@@ -111,6 +113,8 @@ def process_response(
             API call usage into. The caller is responsible for accumulating
             the initial response before calling this function.
         model_tier: Model tier for token cost/context-window lookup.
+        turn: Current conversation turn number (passed to traced_execute_tool
+            for reconciliation records).
     Returns:
         Tuple of (final text response, final response object, threshold alerts).
     """
@@ -153,6 +157,8 @@ def process_response(
                         execute_fn=execute_tool,
                         session_stats=session_stats,
                         session_id=session_stats.session_id if session_stats else None,
+                        turn=turn,
+                        tool_use_id=block.id,
                     )
                 else:
                     if message is None:
@@ -301,6 +307,16 @@ def run_conversation() -> None:
         # ── Build message and call API ──────────────────────────
         messages.append({"role": "user", "content": format_user_message(user_input)})
 
+        # Write context snapshot before calling the model (Layer 1)
+        turn_num = session_stats.turns + 1
+        snapshot = write_context_snapshot(
+            turn=turn_num,
+            messages=messages,
+            system_prompt=system_prompt,
+            model=ModelTier.SONNET.value,
+            session_id=session_stats.session_id,
+        )
+
         try:
             response = client.chat(
                 messages=messages,
@@ -327,12 +343,31 @@ def run_conversation() -> None:
             mcp_servers=mcp_servers,
             session_stats=session_stats,
             model_tier=ModelTier.SONNET,
+            turn=turn_num,
         )
         turn_alerts.extend(tool_alerts)
 
         # Increment turn and persist stats
         session_stats.turns += 1
+        # Update context_transparency from the snapshot taken before this turn
+        session_stats.context_transparency["interface_turns_visible"] = snapshot.get(
+            "interface_turns_visible", 0
+        )
+        session_stats.context_transparency["model_context_segments"] = snapshot.get(
+            "segment_names", []
+        )
+        session_stats.context_transparency[
+            "estimated_tokens_not_visible_in_interface"
+        ] = snapshot.get("non_interface_tokens", 0)
         write_stats(session_stats, ModelTier.SONNET)
+
+        # Write delta report after stats so both files are in sync (Layer 3)
+        generate_delta_report(
+            turn=turn_num,
+            messages=messages,
+            system_prompt=system_prompt,
+            session_id=session_stats.session_id,
+        )
 
         print(f"\nTwin > {assistant_text}\n")
 
