@@ -188,7 +188,7 @@ def process_response(
         response = client.chat(
             messages=messages,
             system=system_prompt,
-            model=ModelTier.SONNET,
+            model=model_tier or ModelTier.SONNET,
             tools=tools,
             mcp_servers=mcp_servers,
         )
