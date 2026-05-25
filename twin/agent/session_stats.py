@@ -61,6 +61,20 @@ class SessionStats:
         "failures": [],
         "last_called": "",
     })
+    # Intended vs. executed tool call reconciliation (populated by tool_tracer)
+    tool_reconciliation: dict = field(default_factory=lambda: {
+        "intended": 0,
+        "executed": 0,
+        "failed": 0,
+        "truncated": 0,
+        "mismatches": [],
+    })
+    # Interface vs. model context transparency (populated by context_snapshot)
+    context_transparency: dict = field(default_factory=lambda: {
+        "interface_turns_visible": 0,
+        "model_context_segments": [],
+        "estimated_tokens_not_visible_in_interface": 0,
+    })
     # Input tokens from the most recent API call (used for context window % calculation)
     last_input_tokens: int = 0
     # Thresholds already notified this session (avoids repeat alerts)
@@ -161,6 +175,8 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
         "percent_used": round(percent_used, 1),
         "total_cost_usd": round(stats.total_cost_usd, 6),
         "tool_calls": stats.tool_calls,
+        "tool_reconciliation": stats.tool_reconciliation,
+        "context_transparency": stats.context_transparency,
     }
 
     try:

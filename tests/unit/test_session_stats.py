@@ -59,6 +59,24 @@ class TestInitSession:
         s2 = init_session(ModelTier.SONNET)
         assert s1.session_id != s2.session_id
 
+    def test_initial_tool_reconciliation_fields(self):
+        """New: tool_reconciliation starts with all-zero counters and empty mismatches."""
+        stats = init_session(ModelTier.SONNET)
+        tr = stats.tool_reconciliation
+        assert tr["intended"] == 0
+        assert tr["executed"] == 0
+        assert tr["failed"] == 0
+        assert tr["truncated"] == 0
+        assert tr["mismatches"] == []
+
+    def test_initial_context_transparency_fields(self):
+        """New: context_transparency starts with zero counts and empty segment list."""
+        stats = init_session(ModelTier.SONNET)
+        ct = stats.context_transparency
+        assert ct["interface_turns_visible"] == 0
+        assert ct["model_context_segments"] == []
+        assert ct["estimated_tokens_not_visible_in_interface"] == 0
+
 
 # ── accumulate ──────────────────────────────────────────────────
 
@@ -204,3 +222,50 @@ class TestWriteStats:
         with patch.object(ss_module, "SESSION_STATS_PATH", bad_path):
             with patch.object(ss_module, "SCRATCH_DIR", bad_dir):
                 write_stats(stats, ModelTier.SONNET)  # Must not raise
+
+    def test_includes_tool_reconciliation_in_output(self, tmp_path: Path):
+        """New: tool_reconciliation must appear in the serialised JSON."""
+        stats = init_session(ModelTier.SONNET)
+        stats.tool_reconciliation["intended"] = 3
+        stats.tool_reconciliation["executed"] = 2
+        stats.tool_reconciliation["failed"] = 1
+        stats.tool_reconciliation["truncated"] = 1
+        stats.tool_reconciliation["mismatches"].append(
+            {"tool": "tavily_search", "turn": 2, "issue": "truncated"}
+        )
+
+        out_file = tmp_path / "session_stats.json"
+        import twin.agent.session_stats as ss_module
+        with patch.object(ss_module, "SESSION_STATS_PATH", out_file):
+            with patch.object(ss_module, "SCRATCH_DIR", tmp_path):
+                write_stats(stats, ModelTier.SONNET)
+
+        payload = json.loads(out_file.read_text(encoding="utf-8"))
+        tr = payload["tool_reconciliation"]
+        assert tr["intended"] == 3
+        assert tr["executed"] == 2
+        assert tr["failed"] == 1
+        assert tr["truncated"] == 1
+        assert len(tr["mismatches"]) == 1
+        assert tr["mismatches"][0]["tool"] == "tavily_search"
+
+    def test_includes_context_transparency_in_output(self, tmp_path: Path):
+        """New: context_transparency must appear in the serialised JSON."""
+        stats = init_session(ModelTier.SONNET)
+        stats.context_transparency["interface_turns_visible"] = 4
+        stats.context_transparency["model_context_segments"] = [
+            "system_prompt_identity", "memory_files", "conversation_history"
+        ]
+        stats.context_transparency["estimated_tokens_not_visible_in_interface"] = 18500
+
+        out_file = tmp_path / "session_stats.json"
+        import twin.agent.session_stats as ss_module
+        with patch.object(ss_module, "SESSION_STATS_PATH", out_file):
+            with patch.object(ss_module, "SCRATCH_DIR", tmp_path):
+                write_stats(stats, ModelTier.SONNET)
+
+        payload = json.loads(out_file.read_text(encoding="utf-8"))
+        ct = payload["context_transparency"]
+        assert ct["interface_turns_visible"] == 4
+        assert "memory_files" in ct["model_context_segments"]
+        assert ct["estimated_tokens_not_visible_in_interface"] == 18500
