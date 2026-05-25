@@ -2,22 +2,34 @@
 
 ## Active Development (May 2026)
 
+### 🚨 Composio Security Incident — MONITOR & RESPOND (2026-05-24)
+- [ ] **Check email** — Composio will contact impacted users directly; if no email, likely not affected
+- [ ] **GitHub token audit** — Composio revoked all GitHub tokens as precaution; re-auth GitHub connection in Composio dashboard when service restores
+- [ ] **Review GitHub activity** — Check Off-Label-Development org and personal account for any unexpected activity in the last 8+ hrs
+- [ ] **Re-authenticate Composio** — Re-auth all connected accounts (GitHub, Gmail, etc.) once Composio service is restored
+- [ ] **Monitor status page** — https://status.composio.dev/ — three active incidents: MCP connections, CLI, auth dashboard
+- **Incident details:** Unauthorized access to internal systems; attacker obtained elevated access via agentic tool chain and executed arbitrary code in their sandbox. GitHub tokens for a small % of users were compromised. Composio has revoked all GitHub tokens proactively.
+- **Attack vector confirmed:** Composio internal systems only — SDKs, CLI binary, and supply chain verified safe
+- **Recommendation per Composio:** Re-auth accounts + review GitHub usage over last 8 hrs
+- **Current service impact:** MCP connections broken → explains all `Error while communicating with MCP server` errors in logs since May 23 (NOT a code bug)
+
+### 🔧 Composio Tool Instantiation — BLOCKED (pending Composio recovery)
+- [ ] Verify MCP connection re-establishes cleanly once Composio resolves their outage
+- [ ] If MCP doesn't auto-recover after their fix → then investigate dispatcher.py implementation
+- **Symptom:** Zero Composio tools visible — only Qdrant, Tavily, filesystem tools present
+- **Root cause:** Composio platform outage (confirmed via status page), NOT a local code issue
+- **Dependency:** Composio service restoration
+
 ### 🔧 Transparency & Observability Fixes — IN PROGRESS
 - [ ] Tool call usage reporting — debugging in progress (May 23)
 - [ ] Context usage reporting — debugging in progress (May 23)
-- **Purpose:** Provide visibility into session state; will also reveal whether Composio write reliability issue from May 16-22 is still present
-- **Blocking:** offlabel.dev deployment validation (can't confirm Composio writes are clean without observability)
+- **Purpose:** Provide visibility into session state
+- **Blocking:** offlabel.dev deployment validation
 
-### 🔧 Composio Tool Instantiation — BROKEN (2026-05-24)
-- [ ] Investigate why Composio tools (GitHub, Gmail, etc.) are not appearing in active tool set
-- **Symptom:** Twin confirmed zero Composio tools visible in current Telegram session — only Qdrant, Tavily, and filesystem tools present
-- **Likely cause:** Recent updates (context/tool use tracking, /model command merge) may have broken tool registration or instantiation
-- **Dependency:** Needs exploration by Nich before Composio-dependent work (GitHub issue push, offlabel.dev deployment) can proceed
-
-### 🔧 offlabel.dev — Testing & Deployment — BLOCKED (pending above)
+### 🔧 offlabel.dev — Testing & Deployment — BLOCKED (pending Composio recovery)
 - [ ] Resolve deployment issues
 - [ ] Validate live site
-- **Dependency:** Composio tool instantiation fix → then re-evaluate write reliability
+- **Dependency:** Composio recovery → tool instantiation verified → then re-evaluate write reliability
 - **History:** May 16-22 build session hit Composio `successful: true` false positives on write ops (see interaction_patterns.md)
 
 ---
