@@ -44,6 +44,7 @@ from twin.agent.main import (
 )
 from twin.agent.session_stats import SessionStats, init_session, accumulate, write_stats
 from twin.agent.tool_tracer import traced_execute_tool
+from twin.agent.context_snapshot import write_context_snapshot, generate_delta_report
 from twin.agent.utils import format_user_message
 from twin.config.settings import TELEGRAM_BOT_TOKEN, MEMORIES_DIR, LOGS_DIR, TELEGRAM_ALLOWED_USER_ID
 
@@ -131,6 +132,16 @@ async def handle_message(user_text: str) -> str:
     # Collect threshold alerts across all API calls in this turn
     turn_alerts: list[str] = []
 
+    # Write context snapshot before calling the model (Layer 1)
+    turn_num = _session_stats.turns + 1
+    snapshot = write_context_snapshot(
+        turn=turn_num,
+        messages=_messages,
+        system_prompt=_system_prompt,
+        model=_current_model.value,
+        session_id=_session_stats.session_id,
+    )
+
     try:
         response = _client.chat(
             messages=_messages,
@@ -181,6 +192,8 @@ async def handle_message(user_text: str) -> str:
                         execute_fn=execute_tool,
                         session_stats=_session_stats,
                         session_id=_session_stats.session_id if _session_stats else None,
+                        turn=turn_num,
+                        tool_use_id=block.id,
                     )
 
                     # If draft_notify, send FYI to Telegram
@@ -236,7 +249,25 @@ async def handle_message(user_text: str) -> str:
 
     # Increment turn counter and persist stats
     _session_stats.turns += 1
+    # Update context_transparency from the snapshot taken before this turn
+    _session_stats.context_transparency["interface_turns_visible"] = snapshot.get(
+        "interface_turns_visible", 0
+    )
+    _session_stats.context_transparency["model_context_segments"] = snapshot.get(
+        "segment_names", []
+    )
+    _session_stats.context_transparency[
+        "estimated_tokens_not_visible_in_interface"
+    ] = snapshot.get("non_interface_tokens", 0)
     write_stats(_session_stats, _current_model)
+
+    # Write delta report after stats so both files are in sync (Layer 3)
+    generate_delta_report(
+        turn=turn_num,
+        messages=_messages,
+        system_prompt=_system_prompt,
+        session_id=_session_stats.session_id,
+    )
 
     # Log token usage
     if response.usage:
