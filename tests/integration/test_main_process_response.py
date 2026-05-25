@@ -178,6 +178,30 @@ class TestProcessResponseWithTools:
         # Token counts from the follow-up call (100 input + 50 output from final_response)
         assert stats.total_input_tokens > 0
 
+    def test_tool_loop_uses_passed_model_tier(self):
+        """Tool-loop follow-up calls must use the model_tier parameter, not a hardcoded value."""
+        final_response = _text_response("done")
+        client = MagicMock()
+        client.chat.return_value = final_response
+
+        tool_response = _tool_use_response("tavily_search", {"query": "q"})
+
+        with patch("twin.agent.main.execute_tool", return_value="result"):
+            process_response(
+                client,
+                tool_response,
+                [],
+                "sys",
+                tools=[],
+                mcp_servers=[],
+                model_tier=ModelTier.OPUS,
+            )
+
+        call_kwargs = client.chat.call_args.kwargs
+        assert call_kwargs.get("model") == ModelTier.OPUS, (
+            "Tool-loop follow-up call used wrong model tier"
+        )
+
 
 # ── build_mcp_servers ────────────────────────────────────────────
 
