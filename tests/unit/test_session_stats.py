@@ -130,6 +130,22 @@ class TestAccumulate:
         assert alerts == []
         assert stats.total_input_tokens == 0
 
+    def test_percent_used_reflects_last_call_not_cumulative(self):
+        """Threshold alerts must be based on the current call's input tokens,
+        not the running session total — otherwise alerts fire falsely after many turns."""
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+
+        # First call: huge cumulative total that would exceed 100% of context window
+        accumulate(stats, _make_response(context_window, 0), ModelTier.HAIKU)
+        assert stats.total_input_tokens == context_window
+
+        # Second call: tiny token count — well below any threshold
+        # If alerts were based on cumulative total (old bug), this would fire alerts
+        # for 25%, 50%, 75% again. With the fix, it should fire none.
+        alerts = accumulate(stats, _make_response(100, 0), ModelTier.HAIKU)
+        assert alerts == [], f"Expected no alerts for a 100-token call, got: {alerts}"
+
 
 # ── write_stats ─────────────────────────────────────────────────
 
@@ -154,6 +170,26 @@ class TestWriteStats:
         assert payload["turns"] == 3
         assert "session_id" in payload
         assert "percent_used" in payload
+
+    def test_percent_used_reflects_last_input_tokens_not_cumulative(self, tmp_path: Path):
+        """write_stats() percent_used must track the most recent call's context usage,
+        not the cumulative session total which grows unboundedly across turns."""
+        stats = init_session(ModelTier.SONNET)
+        # Simulate a high cumulative total from many tool-loop API calls
+        stats.total_input_tokens = 5_000_000
+        stats.total_output_tokens = 100_000
+        # But the most recent single call was small
+        stats.last_input_tokens = 50_000
+
+        out_file = tmp_path / "session_stats.json"
+        import twin.agent.session_stats as ss_module
+        with patch.object(ss_module, "SESSION_STATS_PATH", out_file):
+            with patch.object(ss_module, "SCRATCH_DIR", tmp_path):
+                write_stats(stats, ModelTier.SONNET)
+
+        payload = json.loads(out_file.read_text(encoding="utf-8"))
+        # 50_000 / 1_000_000 = 5.0% — not 510% from the cumulative total
+        assert payload["percent_used"] == pytest.approx(5.0, abs=0.1)
 
     def test_is_non_fatal_on_io_error(self, tmp_path: Path):
         """write_stats() must never raise even when the path is invalid."""

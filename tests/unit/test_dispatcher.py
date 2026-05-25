@@ -218,3 +218,78 @@ class TestModelClient:
                     messages=[{"role": "user", "content": "hi"}],
                     mcp_servers=[{"type": "url", "url": "https://mcp.example.com"}],
                 )
+
+    def test_chat_skips_beta_when_mcp_in_backoff(self):
+        """After an MCP failure, follow-up calls skip the beta endpoint entirely."""
+        from unittest.mock import MagicMock, patch
+        from types import SimpleNamespace
+        import anthropic
+
+        mcp_error = anthropic.BadRequestError.__new__(anthropic.BadRequestError)
+        mcp_error.body = {"error": {"message": "Error while communicating with MCP server."}}
+        mcp_error.status_code = 400
+        mcp_error.request = MagicMock()
+        mcp_error.response = MagicMock()
+
+        fallback_response = SimpleNamespace(stop_reason="end_turn", content=[])
+
+        with patch("twin.agent.dispatcher.anthropic.Anthropic") as MockAnthropic:
+            instance = MockAnthropic.return_value
+            instance.beta.messages.create.side_effect = mcp_error
+            instance.messages.create.return_value = fallback_response
+
+            client = ModelClient(api_key="test-key")
+            mcp_servers = [{"type": "url", "url": "https://mcp.example.com"}]
+
+            # First call: hits beta, gets MCP error, falls back, sets backoff
+            client.chat(messages=[{"role": "user", "content": "call 1"}], mcp_servers=mcp_servers)
+            assert client._mcp_failed_at > 0, "backoff timestamp should be set after failure"
+
+            # Reset side effect so beta would succeed if called again
+            instance.beta.messages.create.side_effect = None
+            instance.beta.messages.create.return_value = fallback_response
+
+            # Second call within backoff: should skip beta entirely
+            client.chat(messages=[{"role": "user", "content": "call 2"}], mcp_servers=mcp_servers)
+            # beta was called only once (for the first call), not again
+            assert instance.beta.messages.create.call_count == 1
+
+    def test_chat_retries_mcp_after_backoff_expires(self):
+        """After the backoff window expires, the beta endpoint is tried again."""
+        from unittest.mock import MagicMock, patch
+        from types import SimpleNamespace
+        import time
+
+        ok_response = SimpleNamespace(stop_reason="end_turn", content=[])
+
+        with patch("twin.agent.dispatcher.anthropic.Anthropic") as MockAnthropic:
+            instance = MockAnthropic.return_value
+            instance.beta.messages.create.return_value = ok_response
+
+            client = ModelClient(api_key="test-key")
+            # Simulate a past failure that is now outside the backoff window
+            client._mcp_failed_at = time.monotonic() - client._MCP_BACKOFF_S - 1
+
+            client.chat(
+                messages=[{"role": "user", "content": "hi"}],
+                mcp_servers=[{"type": "url", "url": "https://mcp.example.com"}],
+            )
+
+            # Beta should be called since backoff has expired
+            instance.beta.messages.create.assert_called_once()
+
+    def test_mcp_in_backoff_property(self):
+        """_mcp_in_backoff reflects the backoff window correctly."""
+        import time
+        from unittest.mock import patch
+
+        with patch("twin.agent.dispatcher.anthropic.Anthropic"):
+            client = ModelClient(api_key="test-key")
+
+            assert client._mcp_in_backoff is False, "should not be in backoff initially"
+
+            client._mcp_failed_at = time.monotonic()
+            assert client._mcp_in_backoff is True, "should be in backoff immediately after failure"
+
+            client._mcp_failed_at = time.monotonic() - client._MCP_BACKOFF_S - 1
+            assert client._mcp_in_backoff is False, "should not be in backoff after window expires"
