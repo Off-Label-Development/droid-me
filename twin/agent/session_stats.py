@@ -61,6 +61,8 @@ class SessionStats:
         "failures": [],
         "last_called": "",
     })
+    # Input tokens from the most recent API call (used for context window % calculation)
+    last_input_tokens: int = 0
     # Thresholds already notified this session (avoids repeat alerts)
     _alerted_thresholds: set = field(default_factory=set, repr=False)
 
@@ -107,6 +109,7 @@ def accumulate(
     output_tokens = getattr(usage, "output_tokens", 0)
     stats.total_input_tokens += input_tokens
     stats.total_output_tokens += output_tokens
+    stats.last_input_tokens = input_tokens
 
     # Accumulate cost using the model tier for this specific call so that
     # mid-session model switches are priced correctly.
@@ -116,9 +119,10 @@ def accumulate(
         + (output_tokens / 1_000_000) * costs["output"]
     )
 
+    # percent_used reflects the current call's input relative to the context window —
+    # the cumulative total is not meaningful here since each call re-sends full history.
     context_window = CONTEXT_WINDOWS.get(model_tier, CONTEXT_WINDOWS[ModelTier.SONNET])
-    total = stats.total_input_tokens + stats.total_output_tokens
-    percent_used = (total / context_window) * 100 if context_window else 0.0
+    percent_used = (input_tokens / context_window) * 100 if context_window else 0.0
 
     alerts: list[str] = []
     for threshold in ALERT_THRESHOLDS:
@@ -126,7 +130,7 @@ def accumulate(
             stats._alerted_thresholds.add(threshold)
             alerts.append(
                 f"⚠️ Context window {threshold}% full "
-                f"({total:,} / {context_window:,} tokens, {percent_used:.1f}%)"
+                f"({input_tokens:,} / {context_window:,} tokens, {percent_used:.1f}%)"
             )
 
     return alerts
@@ -143,8 +147,8 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
         model_tier: Active model tier (used to look up context window + costs).
     """
     context_window = CONTEXT_WINDOWS.get(model_tier, CONTEXT_WINDOWS[ModelTier.SONNET])
+    percent_used = (stats.last_input_tokens / context_window) * 100 if context_window else 0.0
     total_tokens = stats.total_input_tokens + stats.total_output_tokens
-    percent_used = (total_tokens / context_window) * 100 if context_window else 0.0
 
     payload: dict = {
         "session_id": stats.session_id,
