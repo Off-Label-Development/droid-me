@@ -6,6 +6,7 @@ agent loop and tools never import `anthropic` directly.
 """
 
 import logging
+import time
 from enum import Enum
 from typing import Optional
 
@@ -78,10 +79,20 @@ class ModelClient:
     tools don't change.
     """
 
+    # Seconds to skip the beta endpoint after an MCP failure.
+    # Covers the full tool-loop within a turn while allowing recovery between turns.
+    _MCP_BACKOFF_S: float = 120.0
+
     def __init__(self, api_key: Optional[str] = None):
         self._client = anthropic.Anthropic(
             api_key=api_key or ANTHROPIC_API_KEY,
         )
+        self._mcp_failed_at: float = 0.0  # monotonic timestamp of last MCP failure; 0 = never
+
+    @property
+    def _mcp_in_backoff(self) -> bool:
+        """True when MCP recently failed and the backoff window has not expired."""
+        return self._mcp_failed_at > 0 and (time.monotonic() - self._mcp_failed_at) < self._MCP_BACKOFF_S
 
     def chat(
         self,
@@ -117,16 +128,26 @@ class ModelClient:
         if tools:
             kwargs["tools"] = tools
         if mcp_servers:
+            if self._mcp_in_backoff:
+                remaining = self._MCP_BACKOFF_S - (time.monotonic() - self._mcp_failed_at)
+                logger.debug(
+                    "MCP in backoff (%.0fs remaining) — skipping beta endpoint.",
+                    remaining,
+                )
+                return self._client.messages.create(**kwargs)
+
             kwargs["mcp_servers"] = mcp_servers
-            kwargs["extra_headers"] = {"anthropic-beta": "mcp-client-2025-04-04"} # Required header to pin MCP server version
+            kwargs["extra_headers"] = {"anthropic-beta": "mcp-client-2025-04-04"}
             try:
                 return self._client.beta.messages.create(**kwargs)
             except anthropic.BadRequestError as e:
                 if _is_mcp_error(e):
+                    self._mcp_failed_at = time.monotonic()
                     logger.warning(
                         "MCP server unreachable or returned an error (%s). "
-                        "Falling back to non-MCP mode — Composio tools unavailable this turn.",
+                        "Falling back to non-MCP mode for %.0fs.",
                         _mcp_error_message(e),
+                        self._MCP_BACKOFF_S,
                     )
                     kwargs.pop("mcp_servers")
                     kwargs.pop("extra_headers", None)
