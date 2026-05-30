@@ -31,10 +31,18 @@ def tmp_memory_dir(tmp_path: Path) -> Path:
     identity_dir.mkdir(parents=True)
     (identity_dir / "profile.md").write_text("# Profile\nNich is a data scientist.", encoding="utf-8")
 
-    # active/
+    # active/ — Tier 2, should be skipped by load_working_memory
     active_dir = memory_root / "active"
     active_dir.mkdir(parents=True)
     (active_dir / "task_queue.md").write_text("# Tasks\n- Build test suite", encoding="utf-8")
+    (active_dir / "decisions_log.md").write_text("# Decisions\n- Use pytest", encoding="utf-8")
+    (active_dir / "current_projects.md").write_text("# Projects\n- droid-me", encoding="utf-8")
+
+    # meta/ — interaction_patterns.md is Tier 1; feedback_log.md is Tier 2
+    meta_dir = memory_root / "meta"
+    meta_dir.mkdir(parents=True)
+    (meta_dir / "interaction_patterns.md").write_text("# Patterns\nLead with answers.", encoding="utf-8")
+    (meta_dir / "feedback_log.md").write_text("# Feedback\nSome feedback.", encoding="utf-8")
 
     # knowledge/
     knowledge_dir = memory_root / "knowledge"

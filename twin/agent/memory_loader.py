@@ -3,6 +3,10 @@
 Reads markdown files from /twin/memories/ and assembles them
 into a context string for the system prompt. Deep memory (Qdrant)
 queries are separate — this handles the "always loaded" layer only.
+
+Tier 1 (always loaded): identity/, knowledge/, meta/interaction_patterns.md
+Tier 2 (on-demand only): active/, meta/feedback_log.md — referenced via the
+    memory reference block injected into the system prompt, fetched at runtime.
 """
 
 from pathlib import Path
@@ -10,9 +14,18 @@ from typing import Optional
 
 from twin.config.settings import MEMORIES_DIR
 
+# Tier 2 files are referenced in the system prompt but not pre-loaded.
+# They are listed here so the skip logic is explicit and easy to maintain.
+_TIER2_DIRS = {"active"}
+_TIER2_FILES = {"feedback_log.md"}
+
 
 def load_working_memory(memory_dir: Optional[Path] = None) -> dict[str, str]:
-    """Load all working memory files into a dict.
+    """Load Tier 1 working memory files into a dict.
+
+    Tier 2 files (active/ directory and meta/feedback_log.md) are excluded;
+    the system prompt instead injects a reference block directing the agent
+    to fetch them on demand via fs_read.
 
     Args:
         memory_dir: Override path for testing. Defaults to MEMORIES_DIR.
@@ -35,6 +48,10 @@ def load_working_memory(memory_dir: Optional[Path] = None) -> dict[str, str]:
             continue  # skip friction log files for autoloading
         if 'logs' in relative.parts:
             continue  # skip logs for autoloading
+        if relative.parts[0] in _TIER2_DIRS:
+            continue  # Tier 2: fetch on demand
+        if relative.name in _TIER2_FILES:
+            continue  # Tier 2: fetch on demand
         try:
             memories[str(relative)] = filepath.read_text(encoding="utf-8")
         except Exception as e:
