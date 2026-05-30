@@ -20,7 +20,8 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Mapping
 
 from twin.agent.dispatcher import ModelTier
 from twin.config.settings import MODEL_PRICING, MODEL_PRICING_DEFAULT, SCRATCH_DIR
@@ -33,8 +34,15 @@ CONTEXT_WINDOWS: dict[ModelTier, int] = {
     ModelTier.OPUS: 1_000_000,
 }
 
-# Warn at these context-window fill percentages
-ALERT_THRESHOLDS: list[int] = [25, 50, 75]
+# Per-threshold alert messages sent directly to the user via Telegram
+ALERT_MESSAGES: Mapping[int, str] = MappingProxyType({
+    25: "⚠️ Context at 25% — consider wrapping up or moving to a fresh session soon.",
+    50: "🔶 Context at 50% — finalize artifacts and begin winding down.",
+    75: "🛑 Context at 75% — archiving and finalization only. No new substantive work.",
+})
+
+# Warn at these context-window fill percentages (derived from ALERT_MESSAGES)
+ALERT_THRESHOLDS: tuple[int, ...] = tuple(sorted(ALERT_MESSAGES))
 
 # Destination file
 SESSION_STATS_PATH = SCRATCH_DIR / "session_stats.json"
@@ -133,19 +141,18 @@ def accumulate(
         + (output_tokens / 1_000_000) * costs["output"]
     )
 
-    # percent_used reflects the current call's input relative to the context window —
-    # the cumulative total is not meaningful here since each call re-sends full history.
+    # percent_used reflects cumulative session token usage relative to the context
+    # window — this grows naturally as the session progresses and triggers alerts at
+    # meaningful milestones even when individual call sizes stay small.
     context_window = CONTEXT_WINDOWS.get(model_tier, CONTEXT_WINDOWS[ModelTier.SONNET])
-    percent_used = (input_tokens / context_window) * 100 if context_window else 0.0
+    total = stats.total_input_tokens + stats.total_output_tokens
+    percent_used = (total / context_window) * 100 if context_window else 0.0
 
     alerts: list[str] = []
     for threshold in ALERT_THRESHOLDS:
         if percent_used >= threshold and threshold not in stats._alerted_thresholds:
             stats._alerted_thresholds.add(threshold)
-            alerts.append(
-                f"⚠️ Context window {threshold}% full "
-                f"({input_tokens:,} / {context_window:,} tokens, {percent_used:.1f}%)"
-            )
+            alerts.append(ALERT_MESSAGES.get(threshold, f"⚠️ Context at {threshold}%"))
 
     return alerts
 
@@ -161,8 +168,8 @@ def write_stats(stats: SessionStats, model_tier: ModelTier) -> None:
         model_tier: Active model tier (used to look up context window + costs).
     """
     context_window = CONTEXT_WINDOWS.get(model_tier, CONTEXT_WINDOWS[ModelTier.SONNET])
-    percent_used = (stats.last_input_tokens / context_window) * 100 if context_window else 0.0
     total_tokens = stats.total_input_tokens + stats.total_output_tokens
+    percent_used = (total_tokens / context_window) * 100 if context_window else 0.0
 
     payload: dict = {
         "session_id": stats.session_id,

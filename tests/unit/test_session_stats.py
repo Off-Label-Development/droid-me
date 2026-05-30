@@ -19,6 +19,7 @@ import pytest
 
 from twin.agent.dispatcher import ModelTier
 from twin.agent.session_stats import (
+    ALERT_MESSAGES,
     ALERT_THRESHOLDS,
     CONTEXT_WINDOWS,
     SessionStats,
@@ -88,6 +89,9 @@ def _make_response(input_tokens: int = 100, output_tokens: int = 50) -> SimpleNa
 
 
 class TestAccumulate:
+    def test_alert_thresholds_match_message_keys(self):
+        assert ALERT_THRESHOLDS == tuple(sorted(ALERT_MESSAGES))
+
     def test_adds_input_tokens(self):
         stats = init_session(ModelTier.SONNET)
         accumulate(stats, _make_response(input_tokens=200, output_tokens=0), ModelTier.SONNET)
@@ -148,21 +152,44 @@ class TestAccumulate:
         assert alerts == []
         assert stats.total_input_tokens == 0
 
-    def test_percent_used_reflects_last_call_not_cumulative(self):
-        """Threshold alerts must be based on the current call's input tokens,
-        not the running session total — otherwise alerts fire falsely after many turns."""
+    def test_emits_correct_alert_message_for_25_percent(self):
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+        tokens_needed = int(context_window * 0.25) + 1
+        alerts = accumulate(stats, _make_response(tokens_needed, 0), ModelTier.HAIKU)
+        assert ALERT_MESSAGES[25] in alerts
+
+    def test_emits_correct_alert_message_for_50_percent(self):
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+        tokens_needed = int(context_window * 0.50) + 1
+        alerts = accumulate(stats, _make_response(tokens_needed, 0), ModelTier.HAIKU)
+        assert ALERT_MESSAGES[50] in alerts
+
+    def test_emits_correct_alert_message_for_75_percent(self):
+        stats = init_session(ModelTier.HAIKU)
+        context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
+        tokens_needed = int(context_window * 0.75) + 1
+        alerts = accumulate(stats, _make_response(tokens_needed, 0), ModelTier.HAIKU)
+        assert ALERT_MESSAGES[75] in alerts
+
+    def test_percent_used_is_cumulative_across_calls(self):
+        """Threshold alerts must be based on cumulative token usage so that sessions
+        with many small calls still trigger alerts as the session grows."""
         stats = init_session(ModelTier.HAIKU)
         context_window = CONTEXT_WINDOWS[ModelTier.HAIKU]
 
-        # First call: huge cumulative total that would exceed 100% of context window
-        accumulate(stats, _make_response(context_window, 0), ModelTier.HAIKU)
-        assert stats.total_input_tokens == context_window
+        # Each call is small — 5% of the context window
+        small_call = int(context_window * 0.05)
 
-        # Second call: tiny token count — well below any threshold
-        # If alerts were based on cumulative total (old bug), this would fire alerts
-        # for 25%, 50%, 75% again. With the fix, it should fire none.
-        alerts = accumulate(stats, _make_response(100, 0), ModelTier.HAIKU)
-        assert alerts == [], f"Expected no alerts for a 100-token call, got: {alerts}"
+        # After 5 calls the cumulative total exceeds 25%; alert should fire
+        for _ in range(4):
+            alerts = accumulate(stats, _make_response(small_call, 0), ModelTier.HAIKU)
+            assert alerts == [], "No alert expected before 25% is reached"
+
+        # 5th call pushes cumulative past 25%
+        alerts = accumulate(stats, _make_response(small_call, 0), ModelTier.HAIKU)
+        assert ALERT_MESSAGES[25] in alerts, "25% alert must fire when cumulative total crosses threshold"
 
 
 # ── write_stats ─────────────────────────────────────────────────
@@ -189,15 +216,13 @@ class TestWriteStats:
         assert "session_id" in payload
         assert "percent_used" in payload
 
-    def test_percent_used_reflects_last_input_tokens_not_cumulative(self, tmp_path: Path):
-        """write_stats() percent_used must track the most recent call's context usage,
-        not the cumulative session total which grows unboundedly across turns."""
+    def test_percent_used_is_cumulative(self, tmp_path: Path):
+        """write_stats() percent_used must reflect cumulative session token usage
+        so that session_stats.json accurately reports overall context consumption."""
         stats = init_session(ModelTier.SONNET)
-        # Simulate a high cumulative total from many tool-loop API calls
-        stats.total_input_tokens = 5_000_000
+        # Cumulative usage: 500k input + 100k output = 600k / 1M = 60%
+        stats.total_input_tokens = 500_000
         stats.total_output_tokens = 100_000
-        # But the most recent single call was small
-        stats.last_input_tokens = 50_000
 
         out_file = tmp_path / "session_stats.json"
         import twin.agent.session_stats as ss_module
@@ -206,8 +231,8 @@ class TestWriteStats:
                 write_stats(stats, ModelTier.SONNET)
 
         payload = json.loads(out_file.read_text(encoding="utf-8"))
-        # 50_000 / 1_000_000 = 5.0% — not 510% from the cumulative total
-        assert payload["percent_used"] == pytest.approx(5.0, abs=0.1)
+        # (500_000 + 100_000) / 1_000_000 * 100 = 60.0%
+        assert payload["percent_used"] == pytest.approx(60.0, abs=0.1)
 
     def test_is_non_fatal_on_io_error(self, tmp_path: Path):
         """write_stats() must never raise even when the path is invalid."""
