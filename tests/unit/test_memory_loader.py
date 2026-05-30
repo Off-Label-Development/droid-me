@@ -4,6 +4,7 @@ Covers:
 - load_working_memory() with tmp directory
 - load_working_memory() returns empty dict when directory missing
 - load_working_memory() skips archive/ and friction_log.md
+- load_working_memory() skips Tier 2 paths: active/ and meta/feedback_log.md
 - format_memory_context() groups files by section
 - format_memory_context() returns placeholder when memories empty
 """
@@ -23,8 +24,12 @@ class TestLoadWorkingMemory:
         memories = load_working_memory(memory_dir=tmp_memory_dir)
 
         assert "identity/profile.md" in memories
-        assert "active/task_queue.md" in memories
         assert "knowledge/notes.md" in memories
+
+    def test_loads_meta_interaction_patterns(self, tmp_memory_dir: Path):
+        memories = load_working_memory(memory_dir=tmp_memory_dir)
+
+        assert "meta/interaction_patterns.md" in memories
 
     def test_skips_archive_directory(self, tmp_memory_dir: Path):
         memories = load_working_memory(memory_dir=tmp_memory_dir)
@@ -37,6 +42,19 @@ class TestLoadWorkingMemory:
 
         assert "friction_log.md" not in memories
 
+    def test_skips_active_directory(self, tmp_memory_dir: Path):
+        """Tier 2: active/ files should not be pre-loaded."""
+        memories = load_working_memory(memory_dir=tmp_memory_dir)
+
+        keys = list(memories.keys())
+        assert not any("active" in k for k in keys)
+
+    def test_skips_feedback_log(self, tmp_memory_dir: Path):
+        """Tier 2: meta/feedback_log.md should not be pre-loaded."""
+        memories = load_working_memory(memory_dir=tmp_memory_dir)
+
+        assert "meta/feedback_log.md" not in memories
+
     def test_returns_empty_dict_for_missing_directory(self, tmp_path: Path):
         non_existent = tmp_path / "does_not_exist"
         memories = load_working_memory(memory_dir=non_existent)
@@ -47,7 +65,7 @@ class TestLoadWorkingMemory:
         memories = load_working_memory(memory_dir=tmp_memory_dir)
 
         assert "the user is a data scientist" in memories["identity/profile.md"]
-        assert "Build test suite" in memories["active/task_queue.md"]
+        assert "Lead with answers" in memories["meta/interaction_patterns.md"]
 
     def test_returns_error_string_for_unreadable_file(self, tmp_memory_dir: Path, monkeypatch):
         """If a file raises on read_text, the error is captured as a string value."""
@@ -88,12 +106,12 @@ class TestFormatMemoryContext:
     def test_groups_files_by_directory(self):
         memories = {
             "identity/profile.md": "Identity content",
-            "active/tasks.md": "Active content",
+            "knowledge/notes.md": "Knowledge content",
         }
         result = format_memory_context(memories)
 
         assert "[IDENTITY]" in result
-        assert "[ACTIVE]" in result
+        assert "[KNOWLEDGE]" in result
 
     def test_includes_file_paths_as_headers(self):
         memories = {"identity/profile.md": "My profile"}
