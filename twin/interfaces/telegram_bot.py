@@ -25,6 +25,7 @@ from typing import Optional, Callable, Awaitable
 import httpx
 
 from twin.config.settings import TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_ID
+from twin.agent.session_stats import SESSION_STATS_PATH
 
 logger = logging.getLogger("twin.telegram")
 
@@ -182,6 +183,59 @@ async def get_webhook_info() -> dict:
 
 
 # ──────────────────────────────────────────────────
+# CONTEXT REPORT HELPERS
+# ──────────────────────────────────────────────────
+
+def _format_context_window(context_window: int) -> str:
+    """Format a context window token count as a compact human-readable string."""
+    if context_window >= 1_000_000:
+        return f"{context_window // 1_000_000}M"
+    if context_window >= 1_000:
+        return f"{context_window // 1_000}K"
+    return str(context_window)
+
+
+def _get_context_status(percent_used: float) -> str:
+    """Return the status tier string for the given context usage percentage."""
+    if percent_used >= 75:
+        return "🛑 HARD STOP — archiving only"
+    if percent_used >= 50:
+        return "🔶 ESCALATE — finalize artifacts, wind down"
+    if percent_used >= 25:
+        return "⚠️ FLAG — consider wrapping up or starting fresh session"
+    return "✅ Clean"
+
+
+def format_context_report(stats: dict) -> str:
+    """Format a session_stats.json payload as a human-readable context report.
+
+    Args:
+        stats: Dict parsed from ``session_stats.json``.
+
+    Returns:
+        Multi-line string matching the canonical /context output format.
+    """
+    input_tokens = stats.get("total_input_tokens", 0)
+    output_tokens = stats.get("total_output_tokens", 0)
+    total_tokens = input_tokens + output_tokens
+    context_window = stats.get("context_window", 1_000_000)
+    percent_used = stats.get("percent_used", 0.0)
+    model = stats.get("model", "unknown")
+
+    window_label = _format_context_window(context_window)
+    status = _get_context_status(percent_used)
+
+    return (
+        f"Context usage:\n"
+        f"  Input:  {input_tokens:,} tokens\n"
+        f"  Output:  {output_tokens:,} tokens\n"
+        f"  Total:  {total_tokens:,} tokens ({percent_used:.1f}% of {window_label})\n"
+        f"  Model:  {model} ({window_label} window)\n"
+        f"  Status: {status}"
+    )
+
+
+# ──────────────────────────────────────────────────
 # INCOMING UPDATE HANDLER
 # ──────────────────────────────────────────────────
 
@@ -240,6 +294,19 @@ async def handle_update(update: dict,
         )
         return {"status": "ok", "command": "status"}
 
+    if cmd == "/context":
+        try:
+            if SESSION_STATS_PATH.exists():
+                stats_data = json.loads(SESSION_STATS_PATH.read_text(encoding="utf-8"))
+                report = format_context_report(stats_data)
+            else:
+                report = "No session stats available yet."
+        except Exception as e:
+            logger.debug(f"Failed to read session_stats.json: {e}")
+            report = "⚠️ Could not read context stats."
+        await send_message(chat_id, report)
+        return {"status": "ok", "command": "context"}
+
     if cmd == "/reload" and admin_commands and "reload" in admin_commands:
         result = admin_commands["reload"]()
         await send_message(
@@ -273,6 +340,7 @@ async def handle_update(update: dict,
         await send_message(chat_id, (
             "*Commands:*\n"
             "/status — System info\n"
+            "/context — Context window usage (zero token cost)\n"
             "/reload — Reload memory + clear history\n"
             "/clear — Clear conversation history\n"
             "/model haiku|sonnet|opus — Switch model + reset context\n"
