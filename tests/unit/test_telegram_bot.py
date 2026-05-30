@@ -481,6 +481,19 @@ class TestFormatContextReport:
         report = format_context_report(self._sample_stats(context_window=200_000))
         assert "200K" in report
 
+    def test_status_line_includes_model_and_window(self):
+        report = format_context_report(self._sample_stats(percent_used=26.4))
+        # The Status: line must embed model name and context window
+        status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
+        assert "claude-sonnet-4-5" in status_line
+        assert "1M" in status_line
+
+    def test_status_line_includes_model_and_window_for_clean_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=10.0))
+        status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
+        assert "claude-sonnet-4-5" in status_line
+        assert "1M" in status_line
+
     def test_missing_fields_use_defaults(self):
         report = format_context_report({})
         assert "0 tokens" in report

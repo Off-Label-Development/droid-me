@@ -224,6 +224,7 @@ def format_context_report(stats: dict) -> str:
 
     window_label = _format_context_window(context_window)
     status = _get_context_status(percent_used)
+    status_with_context = f"{status} ({model}, {window_label} window)"
 
     return (
         f"Context usage:\n"
@@ -231,7 +232,7 @@ def format_context_report(stats: dict) -> str:
         f"  {'Output:':<8}{output_tokens:,} tokens\n"
         f"  {'Total:':<8}{total_tokens:,} tokens ({percent_used:.1f}% of {window_label})\n"
         f"  {'Model:':<8}{model} ({window_label} window)\n"
-        f"  {'Status:':<8}{status}"
+        f"  {'Status:':<8}{status_with_context}"
     )
 
 
