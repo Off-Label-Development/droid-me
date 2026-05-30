@@ -4,51 +4,41 @@
 
 ---
 
-## 2026-05-23 — Phase 1b assessment: nanobot pivot can happen as soon as offlabel.dev resolves
-- Reviewed remaining Phase 1b backlog (5 items: memory retrieval validation, Drive writes, calendar search, multi-account support, troubleshooting docs)
-- **Finding:** None of the 5 backlog items are blockers — all are incremental surface-area expansions, not capability gaps
-- **Finding:** The two nanobot spikes (Qdrant MCP bridge + trust controls via lifecycle hooks) are the only real gate to a pivot decision
-- **Finding:** `/model` command merge closes the last model routing gap that was blocking nanobot consideration
-- **Decision:** June 1 checkpoint date was a placeholder — pull it forward as soon as offlabel.dev is resolved and transparency fixes land clean
-- **Sequence:** (1) Transparency/observability fixes done → (2) offlabel.dev resolved → (3) Run nanobot spikes immediately → (4) Go/no-go on pivot
-- **Phase 1b backlog items** can proceed in parallel with or after the nanobot decision; they're not architecture-dependent
+## 2026-05-29 — Nanobot pivot reframed: fastest path to a shorter to-do list
+- **Trigger:** Analysis of full task queue against a nanobot-live assumption (2026-05-29 session)
+- **Finding:** A successful nanobot pivot eliminates ~40-50% of the current active task queue outright
+- **Obsoleted by nanobot:**
+  - All Composio-dependent tasks (tool instantiation, key cycling, re-auth, multi-account research)
+  - droid-me-specific architecture work (provider abstraction layer, spellcheck layer, Telegram message continuation detection, troubleshooting docs)
+  - Phase 1b surface expansions (Drive writes, Calendar search) — covered by nanobot's native MCP support
+- **Made trivial by nanobot:**
+  - GitHub Issues push (3 queued) — working GitHub MCP = config problem, not code problem
+  - Stale repo sweep — machine-speed with working tools
+  - offlabel.dev deployment — unblocks immediately with GitHub write capability
+  - Multi-account email — nanobot supports multiple account configs natively
+- **Unaffected:** EEF v0.2, founder vocabulary, runbooks, product concepts, lifestyle practices, Qdrant memory cleanup
+- **Decision:** Nanobot pivot is not "evaluate an alternative" — it is the fastest path to a dramatically simpler, more capable system. Treat it accordingly.
+- **Revised spike list for nanobot evaluation:**
+  1. Qdrant MCP bridge (existing spike)
+  2. Trust controls via lifecycle hooks (existing spike)
+  3. HuggingFace provider config (new — added 2026-05-29; research at `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`)
+  4. Direct GitHub API (PyGitHub or `gh` CLI) — existing spike, now also the Composio replacement
+- **Nanobot spike trigger:** Composio recovery OR direct GitHub API replacement — whichever comes first. offlabel.dev is NOT a prerequisite.
+- **If all 4 spikes pass:** Execute pivot immediately. Do not build provider abstraction in droid-me.
+- **If spikes fail:** Reassess — but the task queue reduction analysis still stands as the target state.
 
-## 2026-04-08 — Nanobot Phase 1b pivot deferred to June 1 checkpoint
-- Completed nanobot reassessment research (37.8K stars, daemon architecture, 10+ channels, MCP support)
-- Evaluated against Week 4 Tier 1 items (persistent server, error handling, Docker restart, Tailscale Funnel)
-- **Decision:** Stay with Phase 1a architecture for immediate Tier 1 completion (4-6 hours estimated)
-- **Rationale:** Nanobot daemon/multi-channel wins offset by memory regression (file-based only, no vector DB), model routing gap (no Haiku/Sonnet/Opus dispatch), and trust taxonomy gap (no approval gates)
-- **Action:** Execute two integration spikes at June 1: (1) Qdrant MCP bridge, (2) Trust controls via lifecycle hooks
-- **If spikes pass:** Adopt nanobot as Phase 1b runtime layer, keep existing Qdrant memory + model routing + trust taxonomy
-- **If spikes fail:** Build custom daemon layer using nanobot patterns as reference, or migrate to LangGraph
-- Research stored in `/twin/outputs/research/2026-04-04_nanobot_evolution/`
+## 2026-05-29 — HuggingFace provider integration: defer to nanobot spike
+- **Decision:** Do not build provider abstraction layer in droid-me. Add HF provider config test to nanobot spike instead.
+- **Rationale:** HF Inference API is fully OpenAI-compatible (base_url swap + HF token); nanobot already supports 11 providers natively including HF. Building it in droid-me = redundant work against a runtime under evaluation for replacement.
+- **Research:** `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`
+- **Candidate models for nanobot spike:** Llama-3.3-70B-Instruct, Qwen2.5-72B-Instruct
 
-## 2026-04-08 — Week 4 Tier 1 focus confirmed, launchd plist complete
-- Persistent webhook server via launchd plist now functional
-- Remaining Tier 1: Tailscale Funnel reboot persistence, Docker restart policies, error handling + Telegram notifications
-- Travel departure deadline: Apr 13
-- Decision: Prioritize travel-readiness over platform exploration
+## 2026-05-26 — Composio demoted: prototyping accelerant, not production dependency
+- **Decision:** Composio appropriate for prototyping only. Any Phase 2 architecture with Composio in the critical path is unacceptable.
+- **Target architecture:** GitHub → PyGitHub/`gh` CLI; Gmail/Calendar → direct Google API with OAuth; MCP layer → self-owned (nanobot candidate)
+- **Phase 2 principle:** No critical-path vendor dependency without a tested fallback.
 
-## 2026-03-30 — Active memory pruning executed
-- Archived Q1 decisions (Feb 25 - Mar 21) to `/twin/memories/archive/decisions_2026_Q1.md`
-- Condensed publication tree details in current_projects.md
-- Removed completed Week 2-3 tasks from task_queue.md
-- Rationale: Active memory footprint growing (~22KB), impacting context efficiency
-- Result: ~6KB reduction (~27% savings), cleaner working memory
-
-## 2026-03-30 — Publication Tree Research marked COMPLETE
-- Phase 4 (CV cross-reference) identified 7 additional conference abstracts/proceedings from PhD period
-- Total bibliography: 32+ publications (2010-2026)
-- PhD period: COMPREHENSIVE (14 publications, validated via CV)
-- Industry period: COMPREHENSIVE (5 publications)
-- Elephas period: COMPREHENSIVE at title/abstract level (13+ publications)
-- Refinement opportunity: 8-10 Elephas posters have partial author lists, can extract later if needed
-- Decision: Mark research COMPLETE, defer full author list extraction to "when needed"
-- Files stored in `/twin/outputs/research/publication_tree/RESEARCH_COMPLETE.md`
-
-## 2026-03-28 — Week 3 Telegram integration complete
-- Telegram bot successfully created and connected
-- Message handling operational via Telegram interface
-- Remote access validated from phone
-- Week 3 milestone achieved
-- Moving to Week 4 polish phase
+## 2026-05-23 — Phase 1b assessment: nanobot pivot trigger clarified
+- **Finding:** No Phase 1b backlog items are blockers — all incremental surface-area, not capability gaps
+- **Decision:** Pull nanobot spikes forward as soon as Composio recovers OR direct GitHub API replacement lands — whichever comes first. offlabel.dev is NOT a prerequisite.
+- **Sequence:** Composio recovery/GitHub API replacement → run nanobot spikes → go/no-go on pivot

@@ -16,21 +16,27 @@
 - ✅ GitHub Issue #1: `/model` command merged — May 23
 
 **Phase 1b in progress:**
-- ✅ Context usage tracking (minor update, ~May 2026)
-- ✅ Tool use tracking (minor update, ~May 2026)
-- 🔧 **offlabel.dev testing & deployment** — Active, currently blocked/in progress (May 2026)
+- ✅ Context usage tracking — built (~May 2026), testing incomplete (see observability note below)
+- ✅ Tool use tracking — built (~May 2026), testing incomplete (see observability note below)
+- 🔧 **offlabel.dev testing & deployment** — Active, currently blocked (May 2026)
   - History: May 16-22 build session surfaced Composio write reliability issues (see interaction_patterns.md)
-  - Status: Working through it as of May 23
+  - Status: Blocked pending Composio MCP recovery
+
+**Observability / Transparency Tooling (built ~May 2026, testing incomplete):**
+- `scratch/session_stats.json` — live per-session stats: tokens, cost, tool calls, reconciliation, % context used
+- `scratch/context_snapshot_N.json` — per-turn context breakdown by segment (system, memory, history, tool results)
+- `scratch/delta_report_<session_id>.json` — full message visibility map; what's hidden from the interface vs. visible
+- **Gap:** Twin cannot query this data mid-session as a tool — that's what the `/context` GitHub Issue addresses
+- **Testing:** Confirmed functional 2026-05-25; full test suite pending Composio recovery
 
 **Next checkpoint:**
 - June 1 — Nanobot integration spikes: (1) Qdrant MCP bridge, (2) Trust controls via lifecycle hooks
 
 ## offlabel.dev
 - **Status:** 🔧 Active — testing and deployment in progress (May 2026)
-- **Blocker:** Composio write reliability issues encountered during May 16-22 build session
-  - Composio `successful: true` not authoritative for write ops
-  - Required independent verification patterns (see interaction_patterns.md)
-- **Next:** Resolve deployment, validate live site
+- **Blocker:** Composio MCP outage (security incident, May 24); Composio write reliability issues also present (May 16-22)
+  - Composio `successful: true` not authoritative for write ops (see interaction_patterns.md)
+- **Next:** Composio recovery → re-auth → verify MCP → resolve deployment → validate live site
 
 ## Great Learning — AI Agents Course
 - **Status:** In progress

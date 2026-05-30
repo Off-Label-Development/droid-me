@@ -3,82 +3,106 @@
 ## Active Development (May 2026)
 
 ### 🚨 Composio Security Incident — MONITOR & RESPOND (2026-05-24)
-- [ ] **Check email** — Composio will contact impacted users directly; if no email, likely not affected
-- [ ] **GitHub token audit** — Composio revoked all GitHub tokens as precaution; re-auth GitHub connection in Composio dashboard when service restores
-- [ ] **Review GitHub activity** — Check Off-Label-Development org and personal account for any unexpected activity in the last 8+ hrs
-- [ ] **Check GitHub authorized OAuth apps & PATs** — `github.com/settings/security` — confirm no unfamiliar authorized applications or personal access tokens appeared (do this manually now, no tools needed)
-- [ ] **Sweep stale repos** — Off-Label-Development org + personal account stale repos; defer until Composio MCP recovers so twin can review at machine speed
-- [ ] **Re-authenticate Composio** — Re-auth all connected accounts (GitHub, Gmail, etc.) once Composio service is restored (auth dashboard now operational)
-- [ ] **Monitor status page** — https://status.composio.dev/ — two active incidents remaining: MCP connections, CLI
-- **Incident details:** Unauthorized access to internal systems; attacker obtained elevated access via agentic tool chain and executed arbitrary code in their sandbox. GitHub tokens for a small % of users were compromised. Composio has revoked all GitHub tokens proactively.
-- **Attack vector confirmed:** Composio internal systems only — SDKs, CLI binary, and supply chain verified safe
-- **Current service impact:** MCP connections broken → explains all `Error while communicating with MCP server` errors in logs since May 23 (NOT a code bug)
+- ✅ GitHub OAuth/PATs audited — clean (2026-05-25)
+- [ ] **Re-authorize GitHub in Composio** once dashboard recovers — needed to unblock stale repo sweep
+- [ ] **Sweep stale repos** — Off-Label-Development org + personal account; defer until GitHub re-auth complete
+- [ ] **Deauthorize Composio entirely** once nanobot comes online — planned replacement, no need to keep live
+- *Full incident details in Qdrant / session notes (2026-05-24)*
 
 ### 🔧 Composio Tool Instantiation — BLOCKED (pending Composio recovery)
 - [ ] Verify MCP connection re-establishes cleanly once Composio resolves their outage
-- [ ] If MCP doesn't auto-recover after their fix → then investigate dispatcher.py implementation
+- [ ] If MCP doesn't auto-recover → investigate dispatcher.py implementation
 - **Root cause:** Composio platform outage (confirmed via status page), NOT a local code issue
 
-### 🔧 Transparency & Observability Fixes — IN PROGRESS
-- [ ] Tool call usage reporting — debugging in progress (May 23)
-- [ ] Context usage reporting — debugging in progress (May 23)
-- **Blocking:** offlabel.dev deployment validation
+### 🔧 Transparency & Observability — BUILT, TESTING INCOMPLETE (2026-05-25)
+- [ ] Complete end-to-end testing of session_stats.json, context snapshots, and delta reports
+- [ ] **Fix `percent_used` calculation bug** — session e313c5f6 (2026-05-27) reported 5% when actual usage was 781K/1M = 78%. Draft issue at `outputs/github_issues/percent_used_bug.md` — push only if alerts regression issue doesn't resolve it as a side effect.
+- **Built:** `session_stats.json`, `context_snapshot_N.json`, `delta_report_<session_id>.json` — confirmed functional 2026-05-25
 
 ### 🔧 offlabel.dev — Testing & Deployment — BLOCKED (pending Composio recovery)
 - [ ] Resolve deployment issues
 - [ ] Validate live site
 - **Dependency:** Composio recovery → tool instantiation verified → then re-evaluate write reliability
 
+### 🔧 HuggingFace / Provider Abstraction — DEFERRED to nanobot spike
+- Decision 2026-05-29: Do not build in droid-me. Research at `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`. Evaluate as part of nanobot spike instead.
+
 ---
 
 ## Backlog / Ideas
 
-### GitHub Issues — Ready to Push (pending Composio fix)
-- [ ] `feat: add /context command for twin to query live token usage` → `droid-me` (file: `outputs/github_issues/context_usage_tool_issue.md`)
-- [ ] `feat: add score_threshold parameter to qdrant_search tool` → `droid-me` (see `outputs/github_issues/` for full spec)
-- [ ] Test suite issue for `offlabel-dev` → needs reformatting before push (file: `outputs/github_issues/offlabel-dev_test_suite_issue.md`)
+### Anti-Sycophancy Evaluator (2026-05-30) 🟡 DEFERRED — pending nanobot
+- **Problem:** LLMs are engineered for agreeableness. Prolonged sessions can become echo chambers where deference to the user compromises logical integrity and response quality.
+- **Proposed solution:** An evaluator-like agent (or equivalent capacity) that reviews responses through the lens of: *"Is this logically sound and independently defensible, or is agreeableness compromising the content?"*
+- **Default behavior:** Log evaluation scores + flag when a response is deemed compromised — visibility first
+- **Future action modes (beyond logging):**
+  - Silent re-draft — evaluator triggers a response revision; user sees only the improved version
+  - Escalation alert — user is notified with the original + evaluation note
+  - Action mode should be configurable per session or per response type
+- **Evaluator modes (configurable):**
+  - `off` — disabled for low-stakes/casual sessions where evaluation overhead isn't warranted
+  - `log` (default) — post-response observer; score and flag only, no re-draft triggered
+  - `escalate` — upstream gatekeeper mode; evaluator intercepts before delivery and can trigger re-draft, inject system prompt modifications, or initiate a second generation pass. For high-stakes work: architecture decisions, investment analysis, EEF scoring
+- **Implementation architecture:**
+  - **Starting point:** Post-response lifecycle hook — evaluator reviews outgoing response before it reaches the user. Clean, low-latency integration in `log` mode.
+  - **Escalation upgrade path:** `escalate` mode moves the evaluator upstream — hook position shifts from observer to pre-delivery gatekeeper, enabling system behavior modification before the response is sent.
+  - **Mode progression:** `log` (observe outgoing) → `escalate` (intercept and intervene upstream)
+  - Evaluation criteria: logical consistency, unsupported claims, deference signals (position reversals without new evidence), omission of relevant counterarguments
+  - Scoring rubric TBD — lightweight structured output from secondary model call
+  - Mode selection: `/evaluator off|log|escalate` or inferred from task context
+- **Dependency:** Nanobot implementation (lifecycle hooks required for clean integration)
+- **Priority:** Backlog — log now, implement post-nanobot
 
-### Security Runbook — Credential/Authorization Compromise Response (2026-05-25)
-- [ ] Draft reusable credential compromise response checklist — see scope in Qdrant / session notes
-- Store as `/twin/outputs/runbooks/credential_compromise_response.md`
+### EEF v0.2 — Finalize & Apply (2026-05-28) 🔶 IN PROGRESS
+- **What's done:** Full axis definitions (CV, PR, PI, TF 1-5; FH, SY 1-3), filters/release signals, classification tiers, two scored examples (Digital Twin ✅, Stellar Pro ❌)
+- **Next steps:**
+  1. Write full EEF v0.2 doc → `/twin/outputs/frameworks/eef_v0.2.md`
+  2. Update `knowledge/frameworks.md` with v0.2 summary
+  3. Apply scores to all projects → `/twin/outputs/frameworks/eef_analysis_2026-05.md`
+- **Scope for scoring:** Consulting, Digital Twin, Investment Analytics, Supply Chain Doc Intelligence, Healthcare/Mental Health, Adaptive Learning, Individuated State Modeling, Fidget Bracelet, Stellar Pro
 
-### Security Best Practices — Credential Hygiene for Agentic Systems (2026-05-25)
-- [ ] Audit current credential state
-- [ ] Research best practices (OWASP, GitHub docs, MCP security guidance, nanobot/LangGraph docs)
-- [ ] Draft best practices document → `/twin/outputs/runbooks/credential_hygiene_best_practices.md`
-- [ ] Remediation pass — close gaps in current setup
-- **Known gap:** Personal tokens used where agent-scoped tokens should be; inconsistent scope discipline
+### Founder Knowledge — Lingo, Concepts & Mental Models (2026-05-27)
+- [ ] Produce founder vocabulary reference doc — ICP, MRR/ARR, CAC, LTV, PMF, churn, runway, burn rate, GTM, moat, TAM/SAM/SOM, north star metric
+- **Store as:** `/twin/outputs/reference/founder_vocabulary.md`
+
+### GitHub Issues
+- ✅ `bug: context threshold alerts regression` → `droid-me` — pushed 2026-05-30
+- ✅ `feat: add /context command as handler-level bypass` → `droid-me` — pushed 2026-05-30
+- ✅ `feat: add score_threshold parameter to qdrant_search` → `droid-me` — pushed 2026-05-30
+- [ ] Test suite issue → `offlabel-dev` (`outputs/github_issues/offlabel-dev_test_suite_issue.md`) — needs reformatting
+- [ ] `bug: percent_used calculation` → `droid-me` (`outputs/github_issues/percent_used_bug.md`) — DRAFT ONLY, push conditionally if alerts regression issue doesn't resolve it
+
+### Security Runbooks (2026-05-25)
+- [ ] Credential compromise response checklist → `/twin/outputs/runbooks/credential_compromise_response.md`
+- [ ] Credential hygiene best practices for agentic systems → `/twin/outputs/runbooks/credential_hygiene_best_practices.md`
+- **Known gap:** Personal tokens used where agent-scoped tokens should be
 
 ### Memory Cleanup
-- [ ] Remove premature Qdrant entry for Alpaca critical review (ID: `4303b5aa-674b-49ac-8054-10dcd496fc73`) — need delete function or manual DB access
+- [ ] Remove premature Qdrant entry for Alpaca critical review (ID: `4303b5aa-674b-49ac-8054-10dcd496fc73`)
 
-### Telegram Message Handling Enhancement
-- [ ] Implement message continuation detection (see `/twin/outputs/technical_specs/telegram_message_continuation_handling.md`)
+### Spellcheck / Typo Correction Layer (2026-05-28)
+- [ ] Build spellcheck layer between Nich's raw input and twin consumption (Telegram pre-processing)
+- **Goal:** Silently correct typos; log corrections without being intrusive
 
-### Phase 1b Enhancements
-- [ ] **Google Drive write operations** — test upload, folder creation, permission management
-- [ ] **Calendar search/list** — test "What's on my calendar tomorrow?" workflow
-- [ ] **Multi-account support research** — investigate Composio multi-connection architecture
-- [ ] **Troubleshooting pattern documentation** — build as real failures occur
+### Phase 1b Enhancements *(lower priority — many obsoleted by nanobot)*
+- [ ] Google Drive write operations
+- [ ] Calendar search/list
+- [ ] Multi-account support research
+- [ ] Troubleshooting pattern documentation
+
+### Lifestyle / Ongoing Practices
+- [ ] **Wine log** → `/twin/outputs/personal/wine_log.md`
+- [ ] **Beer log** → `/twin/outputs/personal/beer_log.md`
+- [ ] **Personal site & blog updates** — weekly minimum; builder.npdana.pro
+- [ ] **Monthly EEF review** — revisit scores, update TF and SY
 
 ### Product Concepts
-*Full concept files live in `/twin/outputs/product_concepts/`. Only referenced here.*
-
-- **Individuated State Modeling** — foundational platform primitive; intersects all people-facing products → `outputs/product_concepts/individuated_state_modeling.md`
-- **Adaptive Learning & Skill Development Platform** — AI-enhanced general-purpose learning framework → `outputs/product_concepts/adaptive_learning_platform.md`
-- **Healthcare / Mental Health Assistant** — partner-aligned, practitioner/client tool → `outputs/product_concepts/healthcare_mental_health_assistant.md`
-- **Supply Chain Document Intelligence** — B2B SaaS, document processing and extraction → `outputs/product_concepts/supply_chain_document_intelligence.md`
-- **Investment Analytics Framework** — personal-use-first, supports $5M goal; prior Alpaca/Schwab research exists → `outputs/product_concepts/investment_analytics_framework.md`
-- **Fidget bracelet / prayer wheel hybrid** — wearable mindfulness concept → `outputs/product_concepts/fidget_bracelet_prayer_wheel.md`
+*Full concept files in `/twin/outputs/product_concepts/`*
+- Individuated State Modeling, Adaptive Learning Platform, Healthcare/Mental Health Assistant, Supply Chain Document Intelligence, Investment Analytics Framework, Fidget Bracelet
 
 ---
 
 ## Recently Completed
-- ✅ **Memory retrieval validation** (2026-05-25) — 20 queries across 2 rounds, 17/20 (85%) pass rate. Filled 9 Qdrant gaps.
-- ✅ **GitHub Issue #1: `/model` command** (2026-05-23) — Merged to Off-Label-Development/droid-me.
-- ✅ **Context usage tracking** (~May 2026) — minor update shipped
-- ✅ **Tool use tracking** (~May 2026) — minor update shipped
-- ✅ **Testing suite complete** (2026-04-17): 5 comprehensive tests, 6 test reports (67KB documentation), travel readiness validated
-- ✅ Tier 1 complete: Persistent server, Tailscale Funnel, Docker restart policies, error handling (2026-04-08)
-
-*Older completions archived to `/twin/memories/archive/completed_tasks_2026_Q1.md`*
+- ✅ Memory retrieval validation (2026-05-25) — 17/20 pass, 9 Qdrant gaps filled
+- ✅ GitHub Issue #1: `/model` command merged (2026-05-23)
+- *Full history: `/twin/memories/archive/completed_tasks_2026_Q1.md`*
