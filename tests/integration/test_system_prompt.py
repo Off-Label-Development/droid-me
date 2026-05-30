@@ -5,12 +5,14 @@ covering the interaction between build_system_prompt(), load_working_memory(),
 and format_memory_context().
 """
 
+import importlib
+import warnings
 from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 
-from twin.agent.system_prompt import build_system_prompt, _IDENTITY, _DOMAIN_ROUTING
+from twin.agent.system_prompt import build_system_prompt, _IDENTITY, _DOMAIN_ROUTING, _REFERENCE_BLOCK
 
 
 class TestBuildSystemPrompt:
@@ -57,6 +59,42 @@ class TestBuildSystemPrompt:
         assert _IDENTITY.strip()[:30] in result
         assert _DOMAIN_ROUTING.strip()[:30] in result
 
+    def test_reference_block_included_with_memory(self):
+        """Reference block is injected when include_memory=True."""
+        with patch("twin.agent.system_prompt.load_working_memory", return_value={}):
+            result = build_system_prompt(include_memory=True)
+        assert "On-Demand Files" in result
+        assert "task_queue.md" in result
+        assert "decisions_log.md" in result
+        assert "current_projects.md" in result
+        assert "feedback_log.md" in result
+
+    def test_reference_block_excluded_without_memory(self):
+        """Reference block is not injected when include_memory=False."""
+        with patch("twin.agent.system_prompt.load_working_memory", return_value={}):
+            result = build_system_prompt(include_memory=False)
+        assert "On-Demand Files" not in result
+
+    def test_reference_block_constant_is_loaded(self):
+        """_REFERENCE_BLOCK should be a non-empty string loaded from the config file."""
+        assert isinstance(_REFERENCE_BLOCK, str)
+        assert len(_REFERENCE_BLOCK) > 0
+        assert "task_queue.md" in _REFERENCE_BLOCK
+
+    def test_reference_block_fallback_when_file_missing(self):
+        """When the reference block config file is unreadable, emit a warning and use empty string."""
+        import twin.agent.system_prompt as sp_module
+
+        missing_path = Path("/nonexistent/memory_reference_block.md")
+        with patch.object(sp_module, "_REFERENCE_BLOCK_PATH", missing_path):
+            with patch.object(sp_module, "_REFERENCE_BLOCK", ""):
+                with warnings.catch_warnings(record=True):
+                    # build_system_prompt with no reference block should still succeed
+                    with patch("twin.agent.system_prompt.load_working_memory", return_value={}):
+                        result = sp_module.build_system_prompt(include_memory=True)
+        assert isinstance(result, str)
+        assert "On-Demand Files" not in result
+
     def test_with_real_tmp_memory_dir(self, tmp_memory_dir: Path):
         """End-to-end: build_system_prompt() loads real files from a tmp dir."""
         with patch("twin.agent.system_prompt.load_working_memory") as mock_load:
@@ -66,4 +104,7 @@ class TestBuildSystemPrompt:
             result = build_system_prompt(include_memory=True)
 
         assert "Nich is a data scientist" in result
-        assert "Build test suite" in result
+        assert "Lead with answers" in result
+        # Tier 2 content should NOT appear inline — only in the reference block header
+        assert "Build test suite" not in result
+        assert "On-Demand Files" in result

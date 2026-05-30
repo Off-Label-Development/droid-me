@@ -4,6 +4,9 @@ Assembles the full system prompt from static identity components
 and dynamic working memory. This is the twin's "personality" layer.
 """
 
+import warnings
+from pathlib import Path
+
 from twin.agent.memory_loader import format_memory_context, load_working_memory
 
 # ── Static identity ─────────────────────────────────────────────
@@ -57,6 +60,21 @@ When Nich asks about these topics, load relevant context:
 - **W-2:** Elephas Biosciences — data science, biomedical analytics
 """
 
+# ── On-demand memory reference block ───────────────────────────
+# Lives in a config file so it can be updated without touching code.
+_REFERENCE_BLOCK_PATH = Path(__file__).resolve().parent.parent / "config" / "memory_reference_block.md"
+
+try:
+    _REFERENCE_BLOCK = _REFERENCE_BLOCK_PATH.read_text(encoding="utf-8")
+except Exception as e:
+    warnings.warn(
+        f"Could not load memory reference block from {_REFERENCE_BLOCK_PATH}: {e}. "
+        "On-demand file instructions will be absent from the system prompt.",
+        RuntimeWarning,
+        stacklevel=1,
+    )
+    _REFERENCE_BLOCK = ""
+
 
 def build_system_prompt(include_memory: bool = True) -> str:
     """Assemble the full system prompt.
@@ -74,5 +92,7 @@ def build_system_prompt(include_memory: bool = True) -> str:
         memories = load_working_memory()
         memory_context = format_memory_context(memories)
         parts.append(memory_context)
+        if _REFERENCE_BLOCK:
+            parts.append(_REFERENCE_BLOCK)
 
     return "\n\n".join(parts)
