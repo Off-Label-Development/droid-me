@@ -20,6 +20,7 @@ import pytest
 from twin.agent.dispatcher import ModelTier
 from twin.agent.session_stats import (
     ALERT_MESSAGES,
+    ALERT_THRESHOLDS,
     CONTEXT_WINDOWS,
     SessionStats,
     accumulate,
@@ -88,6 +89,9 @@ def _make_response(input_tokens: int = 100, output_tokens: int = 50) -> SimpleNa
 
 
 class TestAccumulate:
+    def test_alert_thresholds_match_message_keys(self):
+        assert ALERT_THRESHOLDS == tuple(sorted(ALERT_MESSAGES))
+
     def test_adds_input_tokens(self):
         stats = init_session(ModelTier.SONNET)
         accumulate(stats, _make_response(input_tokens=200, output_tokens=0), ModelTier.SONNET)

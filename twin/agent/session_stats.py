@@ -20,7 +20,8 @@ import logging
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from types import MappingProxyType
+from typing import Any, Mapping
 
 from twin.agent.dispatcher import ModelTier
 from twin.config.settings import MODEL_PRICING, MODEL_PRICING_DEFAULT, SCRATCH_DIR
@@ -33,15 +34,15 @@ CONTEXT_WINDOWS: dict[ModelTier, int] = {
     ModelTier.OPUS: 1_000_000,
 }
 
-# Warn at these context-window fill percentages
-ALERT_THRESHOLDS: list[int] = [25, 50, 75]
-
 # Per-threshold alert messages sent directly to the user via Telegram
-ALERT_MESSAGES: dict[int, str] = {
+ALERT_MESSAGES: Mapping[int, str] = MappingProxyType({
     25: "⚠️ Context at 25% — consider wrapping up or moving to a fresh session soon.",
     50: "🔶 Context at 50% — finalize artifacts and begin winding down.",
     75: "🛑 Context at 75% — archiving and finalization only. No new substantive work.",
-}
+})
+
+# Warn at these context-window fill percentages (derived from ALERT_MESSAGES)
+ALERT_THRESHOLDS: tuple[int, ...] = tuple(sorted(ALERT_MESSAGES))
 
 # Destination file
 SESSION_STATS_PATH = SCRATCH_DIR / "session_stats.json"
