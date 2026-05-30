@@ -227,11 +227,11 @@ def format_context_report(stats: dict) -> str:
 
     return (
         f"Context usage:\n"
-        f"  Input:  {input_tokens:,} tokens\n"
-        f"  Output:  {output_tokens:,} tokens\n"
-        f"  Total:  {total_tokens:,} tokens ({percent_used:.1f}% of {window_label})\n"
-        f"  Model:  {model} ({window_label} window)\n"
-        f"  Status: {status}"
+        f"  {'Input:':<8}{input_tokens:,} tokens\n"
+        f"  {'Output:':<8}{output_tokens:,} tokens\n"
+        f"  {'Total:':<8}{total_tokens:,} tokens ({percent_used:.1f}% of {window_label})\n"
+        f"  {'Model:':<8}{model} ({window_label} window)\n"
+        f"  {'Status:':<8}{status}"
     )
 
 
