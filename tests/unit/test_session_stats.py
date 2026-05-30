@@ -20,7 +20,6 @@ import pytest
 from twin.agent.dispatcher import ModelTier
 from twin.agent.session_stats import (
     ALERT_MESSAGES,
-    ALERT_THRESHOLDS,
     CONTEXT_WINDOWS,
     SessionStats,
     accumulate,
