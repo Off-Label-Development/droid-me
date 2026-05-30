@@ -15,6 +15,9 @@ from twin.interfaces.telegram_bot import (
     MAX_MESSAGE_LENGTH,
     PendingApproval,
     _split_message,
+    _format_context_window,
+    _get_context_status,
+    format_context_report,
     create_pending,
     pop_pending,
     handle_update,
@@ -367,3 +370,217 @@ class TestRegisterWebhook:
             await register_webhook("https://example.com/telegram", secret_token="")
         payload = mock_post.call_args.args[1]
         assert "secret_token" not in payload
+
+
+# ── _format_context_window ────────────────────────────────────────
+
+
+class TestFormatContextWindow:
+    def test_millions(self):
+        assert _format_context_window(1_000_000) == "1M"
+
+    def test_large_millions(self):
+        assert _format_context_window(2_000_000) == "2M"
+
+    def test_thousands(self):
+        assert _format_context_window(200_000) == "200K"
+
+    def test_small_number(self):
+        assert _format_context_window(500) == "500"
+
+
+# ── _get_context_status ───────────────────────────────────────────
+
+
+class TestGetContextStatus:
+    def test_clean_below_25(self):
+        assert _get_context_status(0.0) == "✅ Clean"
+        assert _get_context_status(24.9) == "✅ Clean"
+
+    def test_flag_at_25(self):
+        status = _get_context_status(25.0)
+        assert "FLAG" in status
+
+    def test_flag_below_50(self):
+        status = _get_context_status(49.9)
+        assert "FLAG" in status
+
+    def test_escalate_at_50(self):
+        status = _get_context_status(50.0)
+        assert "ESCALATE" in status
+
+    def test_escalate_below_75(self):
+        status = _get_context_status(74.9)
+        assert "ESCALATE" in status
+
+    def test_hard_stop_at_75(self):
+        status = _get_context_status(75.0)
+        assert "HARD STOP" in status
+
+    def test_hard_stop_above_75(self):
+        status = _get_context_status(90.0)
+        assert "HARD STOP" in status
+
+
+# ── format_context_report ─────────────────────────────────────────
+
+
+class TestFormatContextReport:
+    def _sample_stats(self, **overrides) -> dict:
+        base = {
+            "total_input_tokens": 241_832,
+            "total_output_tokens": 22_415,
+            "context_window": 1_000_000,
+            "percent_used": 26.4,
+            "model": "claude-sonnet-4-5",
+        }
+        base.update(overrides)
+        return base
+
+    def test_contains_input_tokens(self):
+        report = format_context_report(self._sample_stats())
+        assert "241,832" in report
+
+    def test_contains_output_tokens(self):
+        report = format_context_report(self._sample_stats())
+        assert "22,415" in report
+
+    def test_contains_total_tokens(self):
+        report = format_context_report(self._sample_stats())
+        assert "264,247" in report
+
+    def test_contains_percent_used(self):
+        report = format_context_report(self._sample_stats())
+        assert "26.4%" in report
+
+    def test_contains_model_name(self):
+        report = format_context_report(self._sample_stats())
+        assert "claude-sonnet-4-5" in report
+
+    def test_contains_window_label(self):
+        report = format_context_report(self._sample_stats())
+        assert "1M" in report
+
+    def test_status_flag_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=26.4))
+        assert "FLAG" in report
+
+    def test_status_clean_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=10.0))
+        assert "✅ Clean" in report
+
+    def test_status_escalate_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=60.0))
+        assert "ESCALATE" in report
+
+    def test_status_hard_stop_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=80.0))
+        assert "HARD STOP" in report
+
+    def test_haiku_200k_window(self):
+        report = format_context_report(self._sample_stats(context_window=200_000))
+        assert "200K" in report
+
+    def test_status_line_includes_model_and_window(self):
+        report = format_context_report(self._sample_stats(percent_used=26.4))
+        # The Status: line must embed model name and context window
+        status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
+        assert "claude-sonnet-4-5" in status_line
+        assert "1M" in status_line
+
+    def test_status_line_includes_model_and_window_for_clean_tier(self):
+        report = format_context_report(self._sample_stats(percent_used=10.0))
+        status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
+        assert "claude-sonnet-4-5" in status_line
+        assert "1M" in status_line
+
+    def test_missing_fields_use_defaults(self):
+        report = format_context_report({})
+        assert "0 tokens" in report
+
+
+# ── handle_update — /context command ─────────────────────────────
+
+
+class TestContextCommand:
+    @pytest.mark.asyncio
+    async def test_context_command_no_agent_invoked(self):
+        """Agent fn must not be called when /context is issued."""
+        import json as _json
+        agent_fn = AsyncMock(return_value="should not be called")
+        mock_post = AsyncMock(return_value={"ok": True})
+        fake_stats = {
+            "total_input_tokens": 100,
+            "total_output_tokens": 50,
+            "context_window": 1_000_000,
+            "percent_used": 0.0,
+            "model": "claude-sonnet-4-5",
+        }
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = _json.dumps(fake_stats)
+        with (
+            patch.object(bot_module, "_post", new=mock_post),
+            patch.object(bot_module, "SESSION_STATS_PATH", mock_path),
+        ):
+            result = await handle_update(_update(text="/context"), agent_fn=agent_fn)
+        agent_fn.assert_not_called()
+        assert result["status"] == "ok"
+        assert result["command"] == "context"
+
+    @pytest.mark.asyncio
+    async def test_context_command_sends_report(self):
+        """The message sent to Telegram must contain expected token counts."""
+        import json as _json
+        mock_post = AsyncMock(return_value={"ok": True})
+        fake_stats = {
+            "total_input_tokens": 241_832,
+            "total_output_tokens": 22_415,
+            "context_window": 1_000_000,
+            "percent_used": 26.4,
+            "model": "claude-sonnet-4-5",
+        }
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.return_value = _json.dumps(fake_stats)
+        with (
+            patch.object(bot_module, "_post", new=mock_post),
+            patch.object(bot_module, "SESSION_STATS_PATH", mock_path),
+        ):
+            await handle_update(_update(text="/context"))
+        sent_text = mock_post.call_args.args[1]["text"]
+        assert "241,832" in sent_text
+        assert "26.4%" in sent_text
+
+    @pytest.mark.asyncio
+    async def test_context_command_when_no_stats_file(self):
+        """Returns a graceful message when session_stats.json doesn't exist yet."""
+        mock_post = AsyncMock(return_value={"ok": True})
+        mock_path = MagicMock()
+        mock_path.exists.return_value = False
+        with (
+            patch.object(bot_module, "_post", new=mock_post),
+            patch.object(bot_module, "SESSION_STATS_PATH", mock_path),
+        ):
+            result = await handle_update(_update(text="/context"))
+        assert result["status"] == "ok"
+        assert result["command"] == "context"
+        sent_text = mock_post.call_args.args[1]["text"]
+        assert "No session stats" in sent_text
+
+    @pytest.mark.asyncio
+    async def test_context_command_handles_read_error_gracefully(self):
+        """Returns an error message rather than raising when the file can't be read."""
+        mock_post = AsyncMock(return_value={"ok": True})
+        mock_path = MagicMock()
+        mock_path.exists.return_value = True
+        mock_path.read_text.side_effect = OSError("disk error")
+        with (
+            patch.object(bot_module, "_post", new=mock_post),
+            patch.object(bot_module, "SESSION_STATS_PATH", mock_path),
+        ):
+            result = await handle_update(_update(text="/context"))
+        assert result["status"] == "ok"
+        assert result["command"] == "context"
+        sent_text = mock_post.call_args.args[1]["text"]
+        assert "Could not read" in sent_text
