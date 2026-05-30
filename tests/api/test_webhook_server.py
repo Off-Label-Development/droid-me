@@ -213,6 +213,7 @@ class TestModelSwitchWritesStats:
         mock_write.assert_called()
         stats_arg = mock_write.call_args[0][0]
         assert stats_arg.total_input_tokens == 0
+        assert stats_arg.total_output_tokens == 0
         assert stats_arg.turns == 0
 
 
