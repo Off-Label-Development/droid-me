@@ -151,7 +151,7 @@ def accumulate(
     for threshold in ALERT_THRESHOLDS:
         if percent_used >= threshold and threshold not in stats._alerted_thresholds:
             stats._alerted_thresholds.add(threshold)
-            alerts.append(ALERT_MESSAGES[threshold])
+            alerts.append(ALERT_MESSAGES.get(threshold, f"⚠️ Context at {threshold}%"))
 
     return alerts
 
