@@ -108,6 +108,16 @@ class TestClearEndpoint:
         data = response.get_json()
         assert data.get("status") == "cleared"
 
+    def test_clear_writes_reset_stats_to_disk(self, client):
+        """session_stats.json must be written with zeroed counts after /clear."""
+        with patch("twin.triggers.webhook_server.write_stats") as mock_write:
+            client.post("/clear")
+        mock_write.assert_called_once()
+        stats_arg = mock_write.call_args[0][0]
+        assert stats_arg.total_input_tokens == 0
+        assert stats_arg.total_output_tokens == 0
+        assert stats_arg.turns == 0
+
 
 # ── /reload ──────────────────────────────────────────────────────
 
@@ -129,6 +139,82 @@ class TestReloadEndpoint:
             response = client.post("/reload")
         data = response.get_json()
         assert data.get("system_prompt_chars") == 42
+
+    def test_reload_writes_reset_stats_to_disk(self, client):
+        """session_stats.json must be written with zeroed counts after /reload."""
+        with (
+            patch("twin.triggers.webhook_server.build_system_prompt", return_value="new prompt"),
+            patch("twin.triggers.webhook_server.write_stats") as mock_write,
+        ):
+            client.post("/reload")
+        mock_write.assert_called_once()
+        stats_arg = mock_write.call_args[0][0]
+        assert stats_arg.total_input_tokens == 0
+        assert stats_arg.total_output_tokens == 0
+        assert stats_arg.turns == 0
+
+
+# ── /model (via Telegram admin command) ─────────────────────────
+
+
+class TestModelSwitchWritesStats:
+    @pytest.mark.asyncio
+    async def test_model_switch_writes_reset_stats_to_disk(self):
+        """_do_model_switch must persist zeroed session_stats.json when /model is used."""
+        import threading
+        import twin.triggers.webhook_server as ws
+        import twin.interfaces.telegram_bot as bot_module
+        from twin.agent.dispatcher import ModelTier
+
+        # Capture the coroutine passed to run_coroutine_threadsafe so we can
+        # await it directly in the test without needing a live event loop.
+        captured_coro: list = []
+        coro_ready = threading.Event()
+
+        def fake_run_coroutine_threadsafe(coro, loop):
+            captured_coro.append(coro)
+            coro_ready.set()
+            mock_future = MagicMock()
+            mock_future.result.return_value = {"status": "ok"}
+            return mock_future
+
+        with (
+            patch.object(ws, "_client", MagicMock()),
+            patch.object(ws, "_system_prompt", "test"),
+            patch.object(ws, "_mcp_servers", []),
+            patch.object(ws, "_messages", []),
+            patch.object(ws, "_session_stats", _make_session_stats()),
+            patch.object(ws, "_current_model", ModelTier.SONNET),
+            patch.object(ws, "TELEGRAM_BOT_TOKEN", "test-bot-token"),
+            patch.object(ws, "TELEGRAM_WEBHOOK_SECRET", ""),
+            patch.object(ws, "TELEGRAM_ALLOWED_USER_ID", "99999"),
+            patch.object(ws, "_seen_update_ids", set()),
+            patch.object(ws, "_event_loop", None),
+            patch.object(bot_module, "_ALLOWED_USER_ID", 99999),
+            patch("twin.triggers.webhook_server.write_stats") as mock_write,
+            patch("asyncio.run_coroutine_threadsafe", side_effect=fake_run_coroutine_threadsafe),
+            patch("twin.interfaces.telegram_bot._post", new=AsyncMock(return_value={"ok": True})),
+            patch("httpx.post"),
+        ):
+            flask_app = ws.create_app()
+            flask_app.config["TESTING"] = True
+            with flask_app.test_client() as c:
+                c.post(
+                    "/telegram",
+                    json=_telegram_update(update_id=5001, text="/model haiku"),
+                    content_type="application/json",
+                )
+
+            # Wait up to 1 s for the background thread to schedule handle_update
+            coro_ready.wait(timeout=1.0)
+            assert coro_ready.is_set(), "handle_update was never scheduled by the background thread"
+            await captured_coro[0]
+
+        mock_write.assert_called()
+        stats_arg = mock_write.call_args[0][0]
+        assert stats_arg.total_input_tokens == 0
+        assert stats_arg.total_output_tokens == 0
+        assert stats_arg.turns == 0
 
 
 # ── /telegram ────────────────────────────────────────────────────
