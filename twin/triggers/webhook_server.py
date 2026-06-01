@@ -326,6 +326,7 @@ def create_app() -> Flask:
         _system_prompt = build_system_prompt(include_memory=True)
         _messages.clear()
         _session_stats = init_session(_current_model)
+        write_stats(_session_stats, _current_model)
         logger.info(f"Reloaded system prompt ({len(_system_prompt)} chars)")
         return {"system_prompt_chars": len(_system_prompt)}
 
@@ -333,6 +334,7 @@ def create_app() -> Flask:
         global _messages, _session_stats
         _messages.clear()
         _session_stats = init_session(_current_model)
+        write_stats(_session_stats, _current_model)
         return {"status": "cleared"}
 
     def _do_model_switch(model_name: str) -> dict:
@@ -353,6 +355,7 @@ def create_app() -> Flask:
         _current_model = tier
         _messages.clear()
         _session_stats = init_session(tier)
+        write_stats(_session_stats, tier)
         logger.info(f"Model switched to {tier.value} | history cleared")
         return {"model": tier.value, "alias": alias}
 
