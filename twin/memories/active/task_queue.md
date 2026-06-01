@@ -31,6 +31,21 @@
 
 ## Backlog / Ideas
 
+### Docling Embeddings — Explore as Nomic Replacement or Multimodal Augment (2026-06-01) 🟡 DEFERRED — post Phase 2 go/no-go
+- **What it is:** Docling is described as a multimodal document processing library/embedding capability (IBM Research, open source). Nich identified it as a potential replacement for nomic-embed-text or augment for non-text ingestion.
+- **⚠️ Verify scope before investing:** Docling is primarily known as a document parsing and conversion library (PDF, DOCX, images, tables → structured formats). It may have embedding capabilities, but its primary strength may be the parsing layer *upstream* of embedding rather than the embedding model itself. Related models worth comparing: ColPali, ColQwen (true multimodal retrieval including visual document understanding). **First step when triggered: confirm exactly what Docling does vs. what was intended — don't assume.**
+- **Potential roles in the twin:**
+  - **Replacement** for nomic-embed-text (current Qdrant embedding model) — evaluate whether it produces better semantic search results on the twin's actual content (identity files, decision logs, research docs)
+  - **Augment** for non-text insertions — if the twin ever ingests images, PDFs, diagrams, audio transcripts, or structured tables, Docling may handle these natively where nomic-embed-text would require preprocessing or be a poor fit
+- **Considerations given current architecture:**
+  - Current setup: Ollama runs nomic-embed-text locally; embeddings generated at upsert time; Qdrant stores vectors + payload. Any replacement slots in at the embedding generation step.
+  - **Collection compatibility:** Switching embedding models requires re-embedding the entire collection — vectors from different models are not comparable. Migration path: new collection → re-upsert all documents → validate retrieval quality → cut over. Not trivial.
+  - **Dimensionality:** nomic-embed-text outputs 768-dim vectors. A different dimensionality requires a new Qdrant collection (vector size is fixed at creation).
+  - **Self-hosted fit:** Docling is open source and designed for local/on-prem use — consistent with the twin's vendor-independence principle and existing Ollama + self-hosted pattern.
+  - **Retrieval quality bar:** Any replacement must clear the same adversarial retrieval tests from Spike 1 (stratified snapshot including near-duplicates). Don't swap models on vibes.
+- **Trigger for exploration:** Phase 2 go/no-go complete AND a concrete non-text ingestion use case emerges (e.g., PDF research papers, images, structured biomedical data from Elephas work)
+- **First step when triggered:** Confirm Docling's actual embedding capabilities vs. parsing capabilities. Then benchmark against nomic-embed-text on the Spike 1 stratified snapshot — same test set, side-by-side retrieval scores.
+
 ### Anti-Sycophancy Evaluator (2026-05-30) 🟡 DEFERRED — pending nanobot
 - **Problem:** LLMs are engineered for agreeableness. Prolonged sessions can become echo chambers where deference to the user compromises logical integrity and response quality.
 - **Proposed solution:** An evaluator-like agent (or equivalent capacity) that reviews responses through the lens of: *"Is this logically sound and independently defensible, or is agreeableness compromising the content?"*
