@@ -13,6 +13,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from twin.config.settings import MODEL_SONNET
+
 
 # ── Filesystem fixtures ─────────────────────────────────────────
 
@@ -100,7 +102,7 @@ def mock_text_response() -> SimpleNamespace:
         id="msg_test_001",
         type="message",
         role="assistant",
-        model="claude-sonnet-4-6",
+        model=MODEL_SONNET,
         stop_reason="end_turn",
         content=[_make_text_block("Hello, I am your digital twin.")],
         usage=_make_usage(100, 50),
@@ -114,7 +116,7 @@ def mock_tool_use_response() -> SimpleNamespace:
         id="msg_test_002",
         type="message",
         role="assistant",
-        model="claude-sonnet-4-6",
+        model=MODEL_SONNET,
         stop_reason="tool_use",
         content=[
             _make_text_block("Let me search for that."),

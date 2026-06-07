@@ -22,6 +22,7 @@ from twin.agent.context_snapshot import (
     generate_delta_report,
     write_context_snapshot,
 )
+from twin.config.settings import MODEL_SONNET
 
 
 # ── Fixtures ────────────────────────────────────────────────────
@@ -117,8 +118,8 @@ class TestWriteContextSnapshot:
         assert snap["session_id"] == "abc"
 
     def test_model_recorded(self):
-        snap = write_context_snapshot(1, [], _sys_prompt_no_memory(), "claude-sonnet-4-6", "s")
-        assert snap["model"] == "claude-sonnet-4-6"
+        snap = write_context_snapshot(1, [], _sys_prompt_no_memory(), MODEL_SONNET, "s")
+        assert snap["model"] == MODEL_SONNET
 
     def test_no_memory_marker_creates_single_system_prompt_segment(self):
         snap = write_context_snapshot(1, [], _sys_prompt_no_memory(), "m", "s")
