@@ -100,13 +100,17 @@ class TestTavilySearch:
         call_kwargs = mock_tavily_client.search.call_args.kwargs
         assert call_kwargs.get("include_domains") == ["example.com"]
 
-    def test_does_not_pass_none_optional_params(self, mock_tavily_client):
+    def test_passes_none_optional_params_through(self, mock_tavily_client):
         with patch.object(tavily_module, "_client", mock_tavily_client):
             tavily_search("query")
 
         call_kwargs = mock_tavily_client.search.call_args.kwargs
-        assert "time_range" not in call_kwargs
-        assert "include_domains" not in call_kwargs
+        assert "time_range" in call_kwargs
+        assert call_kwargs.get("time_range") is None
+        assert "include_domains" in call_kwargs
+        assert call_kwargs.get("include_domains") is None
+        assert "exclude_domains" in call_kwargs
+        assert call_kwargs.get("exclude_domains") is None
 
 
 # ── tavily_extract ───────────────────────────────────────────────
