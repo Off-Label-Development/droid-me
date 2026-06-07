@@ -138,6 +138,36 @@ class TestQdrantSearch:
         call_kwargs = mock_qdrant_client.query_points.call_args.kwargs
         assert call_kwargs.get("limit") == 2
 
+    def test_passes_score_threshold_to_query(self, mock_qdrant_client):
+        with (
+            patch.object(qdrant_module, "_client", mock_qdrant_client),
+            patch("twin.agent.tools_qdrant._embed", return_value=[0.1] * 768),
+        ):
+            qdrant_search("query", score_threshold=0.75)
+
+        call_kwargs = mock_qdrant_client.query_points.call_args.kwargs
+        assert call_kwargs.get("score_threshold") == 0.75
+
+    def test_no_score_threshold_by_default(self, mock_qdrant_client):
+        with (
+            patch.object(qdrant_module, "_client", mock_qdrant_client),
+            patch("twin.agent.tools_qdrant._embed", return_value=[0.1] * 768),
+        ):
+            qdrant_search("query")
+
+        call_kwargs = mock_qdrant_client.query_points.call_args.kwargs
+        assert "score_threshold" not in call_kwargs
+
+    def test_returns_no_results_when_all_below_threshold(self, mock_qdrant_client):
+        mock_qdrant_client.query_points.return_value = SimpleNamespace(points=[])
+        with (
+            patch.object(qdrant_module, "_client", mock_qdrant_client),
+            patch("twin.agent.tools_qdrant._embed", return_value=[0.1] * 768),
+        ):
+            result = qdrant_search("query", score_threshold=0.99)
+
+        assert "No results" in result
+
 
 # ── qdrant_upsert ────────────────────────────────────────────────
 
