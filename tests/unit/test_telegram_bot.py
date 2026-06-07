@@ -11,6 +11,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 import twin.interfaces.telegram_bot as bot_module
+from twin.config.settings import MODEL_HAIKU, MODEL_SONNET
 from twin.interfaces.telegram_bot import (
     MAX_MESSAGE_LENGTH,
     PendingApproval,
@@ -264,7 +265,7 @@ class TestHandleUpdate:
 
     @pytest.mark.asyncio
     async def test_model_command_switches_model(self):
-        model_fn = MagicMock(return_value={"alias": "haiku", "model": "claude-haiku-4-5"})
+        model_fn = MagicMock(return_value={"alias": "haiku", "model": MODEL_HAIKU})
         mock_post = AsyncMock(return_value={"ok": True})
         with patch.object(bot_module, "_post", new=mock_post):
             result = await handle_update(
@@ -432,7 +433,7 @@ class TestFormatContextReport:
             "total_output_tokens": 22_415,
             "context_window": 1_000_000,
             "percent_used": 26.4,
-            "model": "claude-sonnet-4-5",
+            "model": MODEL_SONNET,
         }
         base.update(overrides)
         return base
@@ -455,7 +456,7 @@ class TestFormatContextReport:
 
     def test_contains_model_name(self):
         report = format_context_report(self._sample_stats())
-        assert "claude-sonnet-4-5" in report
+        assert MODEL_SONNET in report
 
     def test_contains_window_label(self):
         report = format_context_report(self._sample_stats())
@@ -485,13 +486,13 @@ class TestFormatContextReport:
         report = format_context_report(self._sample_stats(percent_used=26.4))
         # The Status: line must embed model name and context window
         status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
-        assert "claude-sonnet-4-5" in status_line
+        assert MODEL_SONNET in status_line
         assert "1M" in status_line
 
     def test_status_line_includes_model_and_window_for_clean_tier(self):
         report = format_context_report(self._sample_stats(percent_used=10.0))
         status_line = [ln for ln in report.splitlines() if "Status:" in ln][0]
-        assert "claude-sonnet-4-5" in status_line
+        assert MODEL_SONNET in status_line
         assert "1M" in status_line
 
     def test_missing_fields_use_defaults(self):
@@ -514,7 +515,7 @@ class TestContextCommand:
             "total_output_tokens": 50,
             "context_window": 1_000_000,
             "percent_used": 0.0,
-            "model": "claude-sonnet-4-5",
+            "model": MODEL_SONNET,
         }
         mock_path = MagicMock()
         mock_path.exists.return_value = True
@@ -538,7 +539,7 @@ class TestContextCommand:
             "total_output_tokens": 22_415,
             "context_window": 1_000_000,
             "percent_used": 26.4,
-            "model": "claude-sonnet-4-5",
+            "model": MODEL_SONNET,
         }
         mock_path = MagicMock()
         mock_path.exists.return_value = True

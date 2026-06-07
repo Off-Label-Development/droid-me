@@ -19,7 +19,7 @@ for p in _env_paths:
 # ── Model identifiers ──────────────────────────────────────────
 MODEL_HAIKU = "claude-haiku-4-5"
 MODEL_SONNET = "claude-sonnet-4-6"
-MODEL_OPUS = "claude-opus-4-7"
+MODEL_OPUS = "claude-opus-4-8"
 
 DEFAULT_MODEL = MODEL_SONNET
 MAX_TOKENS_DEFAULT = 18000
@@ -63,9 +63,9 @@ CONVERSATION_MAX_TURNS = 50
 # Keys match the model identifier strings used by ModelTier (e.g. ModelTier.HAIKU.value).
 # Update values here when Anthropic revises pricing — no code changes needed elsewhere.
 MODEL_PRICING: dict[str, dict[str, float]] = {
-    MODEL_HAIKU:  {"input": 0.25,  "output": 1.25},
+    MODEL_HAIKU:  {"input": 1.00,  "output": 5.00},
     MODEL_SONNET: {"input": 3.00,  "output": 15.00},
-    MODEL_OPUS:   {"input": 15.00, "output": 75.00},
+    MODEL_OPUS:   {"input": 5.00,  "output": 25.00},
 }
 # ── Fallback pricing when a model is not in MODEL_PRICING ──────
 MODEL_PRICING_DEFAULT: dict[str, float] = {"input": 3.00, "output": 15.00}

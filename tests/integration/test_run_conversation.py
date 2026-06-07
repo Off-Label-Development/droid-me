@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from twin.agent.dispatcher import ModelTier
+from twin.config.settings import MODEL_SONNET
 
 
 def _text_response(text: str = "Hello from twin.") -> SimpleNamespace:
@@ -18,7 +19,7 @@ def _text_response(text: str = "Hello from twin.") -> SimpleNamespace:
         stop_reason="end_turn",
         content=[SimpleNamespace(type="text", text=text)],
         usage=SimpleNamespace(input_tokens=100, output_tokens=50),
-        model="claude-sonnet-4-6",
+        model=MODEL_SONNET,
     )
 
 
