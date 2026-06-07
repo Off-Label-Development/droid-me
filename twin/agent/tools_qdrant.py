@@ -106,6 +106,7 @@ def qdrant_search(
     source: Optional[str] = None,
     min_confidence: float = 0.3,
     limit: int = 5,
+    score_threshold: Optional[float] = None,
 ) -> str:
     """Search deep memory by semantic similarity.
 
@@ -115,6 +116,9 @@ def qdrant_search(
         source: Filter by source (e.g., "conversation", "research").
         min_confidence: Minimum confidence threshold (0-1).
         limit: Maximum number of results.
+        score_threshold: Minimum semantic similarity score (for cosine similarity,
+            typically -1.0–1.0). Results below this value are dropped. None means
+            no floor (current behavior). Use 0.7+ for high-confidence retrieval contexts.
 
     Returns:
         Formatted string of search results for Claude to consume.
@@ -146,12 +150,15 @@ def qdrant_search(
 
     # Embed and search
     query_vector = _embed(query)
-    results = client.query_points(
-        collection_name=QDRANT_COLLECTION,
-        query=query_vector,
-        query_filter=query_filter,
-        limit=limit,
-    ).points
+    query_kwargs: dict[str, Any] = {
+        "collection_name": QDRANT_COLLECTION,
+        "query": query_vector,
+        "query_filter": query_filter,
+        "limit": limit,
+    }
+    if score_threshold is not None:
+        query_kwargs["score_threshold"] = score_threshold
+    results = client.query_points(**query_kwargs).points
 
     if not results:
         return f"No results found for: {query}"
@@ -275,7 +282,10 @@ QDRANT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
             "Search the user's deep memory (Qdrant vector database) by semantic "
             "similarity. Use this to find past decisions, research, conversations, "
             "code patterns, or domain knowledge. Returns the most relevant chunks "
-            "with source, domain, and confidence metadata."
+            "with source, domain, confidence, and similarity score metadata. "
+            "Use score_threshold (e.g. 0.75) for high-confidence retrieval contexts "
+            "such as identity, decisions, or active project state; omit or lower it "
+            "for broad exploratory searches."
         ),
         "input_schema": {
             "type": "object",
@@ -301,6 +311,15 @@ QDRANT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "limit": {
                     "type": "integer",
                     "description": "Max results to return (default 5).",
+                },
+                "score_threshold": {
+                    "type": "number",
+                    "description": (
+                        "Optional minimum semantic similarity score (for cosine, typically -1.0–1.0). "
+                        "Results below this value are dropped. Omit for no filter "
+                        "(current behavior). Recommended: 0.7+ for high-confidence "
+                        "contexts; leave unset for broad recall."
+                    ),
                 },
             },
             "required": ["query"],
