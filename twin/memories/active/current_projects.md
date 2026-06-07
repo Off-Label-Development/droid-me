@@ -21,6 +21,15 @@
 - 🔧 **offlabel.dev testing & deployment** — Active, currently blocked (May 2026)
   - History: May 16-22 build session surfaced Composio write reliability issues (see interaction_patterns.md)
   - Status: Blocked pending Composio MCP recovery
+- 🔧 **Nanobot integration spikes** — READY TO EXECUTE (2026-06-01)
+  - All planning complete. 4 spikes defined. Zero executed.
+  - **Research artifacts:** `/twin/outputs/research/nanobotspikeresults/`
+    - `rollout_plan_original.md` — full staged rollout plan (Stage 0–4)
+    - `rollout_plan_critique_and_revisions.md` — cross-examination, revised stage sequence, open decisions
+    - `spike2_trust_controls_criteria.md` — 7 binary pass/fail criteria, pre-written (Spike 2 is hard gate)
+    - `spike3_hf_eval_prompt_candidates.md` — 20 prompt candidates, recommended 10-prompt set, rubric
+  - **Sequence:** Stage 0 pre-flight → Stage 1 smoke test → Stage 2a Spike 2 (gate) → Stage 2b Spikes 1/3/4 → Stage 3 Go/No-Go → Stage 3.5 rollback drill → Stage 4 containerize
+  - See task_queue.md for full checklist
 
 **Observability / Transparency Tooling (built ~May 2026, testing incomplete):**
 - `scratch/session_stats.json` — live per-session stats: tokens, cost, tool calls, reconciliation, % context used
@@ -29,8 +38,11 @@
 - **Gap:** Twin cannot query this data mid-session as a tool — that's what the `/context` GitHub Issue addresses
 - **Testing:** Confirmed functional 2026-05-25; full test suite pending Composio recovery
 
-**Next checkpoint:**
-- June 1 — Nanobot integration spikes: (1) Qdrant MCP bridge, (2) Trust controls via lifecycle hooks
+**Phase 1b done-when:**
+1. Transparency/observability fixes complete
+2. offlabel.dev resolved and deployed
+3. Nanobot spikes executed → go/no-go decision
+4. Phase 1b declared complete → Phase 2 planning begins
 
 ## offlabel.dev
 - **Status:** 🔧 Active — testing and deployment in progress (May 2026)

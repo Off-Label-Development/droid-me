@@ -19,13 +19,51 @@
 - [ ] **Fix `percent_used` calculation bug** — session e313c5f6 (2026-05-27) reported 5% when actual usage was 781K/1M = 78%. Draft issue at `outputs/github_issues/percent_used_bug.md` — push only if alerts regression issue doesn't resolve it as a side effect.
 - **Built:** `session_stats.json`, `context_snapshot_N.json`, `delta_report_<session_id>.json` — confirmed functional 2026-05-25
 
-### 🔧 offlabel.dev — Testing & Deployment — BLOCKED (pending Composio recovery)
-- [ ] Resolve deployment issues
-- [ ] Validate live site
-- **Dependency:** Composio recovery → tool instantiation verified → then re-evaluate write reliability
+### ✅ offlabel.dev — Deployment — COMPLETE (2026-06-07)
+- ✅ Deployed via v0 → GitHub → Vercel pipeline (no Composio)
+- ✅ Custom domain configured (Namecheap DNS → Vercel)
+- ✅ Auto-deploy on push to `main` confirmed
+- ✅ SSL provisioned automatically
+- **Workflow documented in Qdrant** (ID: 7d8aba4a-3391-4724-a339-e1c9f1816656)
+
+### 🔧 offlabel.dev — KOL Feedback (2026-06-07)
+- [ ] Identify target KOLs for initial feedback round
+- [ ] Define feedback format / questions
+- [ ] Reach out and elicit responses
+- [ ] Synthesize feedback → prioritize next site iteration
 
 ### 🔧 HuggingFace / Provider Abstraction — DEFERRED to nanobot spike
 - Decision 2026-05-29: Do not build in droid-me. Research at `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`. Evaluate as part of nanobot spike instead.
+
+### 🔧 Nanobot Integration Spikes — IN PROGRESS (2026-06-04)
+**Stage 0.1 complete. Stage 0.2 next.**
+- **Repo:** `nano-twin` — new repo, nanobot as pip dependency (NOT a fork). Starts as spike consumer, evolves into configured runtime if go-decision lands.
+- **Reference docs (read before starting any stage):**
+  - Rollout plan: `/twin/outputs/research/nanobotspikeresults/rollout_plan_original.md`
+  - Rollout critique & revised stage sequence: `/twin/outputs/research/nanobotspikeresults/rollout_plan_critique_and_revisions.md`
+  - Spike 2 pass/fail criteria (7 criteria, pre-written): `/twin/outputs/research/nanobotspikeresults/spike2_trust_controls_criteria.md`
+  - Spike 3 prompt candidates & rubric: `/twin/outputs/research/nanobotspikeresults/spike3_hf_eval_prompt_candidates.md`
+- **Execution sequence (updated 2026-06-04):**
+  - ✅ **Stage 0.1** — Security & architecture review (2026-06-02). Findings: polling confirmed ✅, MCP subprocess exec (no eval) ✅, hooks in-process (blast radius = daemon user — expected, Stage 4 container required) ⚠️, Pydantic config parsing ✅, built-in workspace boundary enforcement ✅, SSRF protection built in ✅. No categorical blockers.
+  - [ ] **Stage 0.2** — Create `nano-twin` repo (5 min) ← NEXT
+  - [ ] **Stage 0.3** — Workspace hygiene (10 min): separate venv, separate `.env`, scoped GitHub PAT (one test repo only)
+  - [ ] **Stage 0.4** — Telegram test bot (5 min) — polling confirmed, no tunnel needed. New bot via @BotFather, separate token from droid-me.
+  - [ ] **Stage 0.5** — Spike 3 prompt review (2026-06-04): read `spike3_hf_eval_prompt_candidates.md`, ratify or adjust the recommended 10-prompt set (P02, P03, P06, P09, P10, P12, P13, P17, P19, P20). Resolve session setup and scorer decisions before Stage 2b.
+  - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): `pip install nanobot` in nano-twin venv, pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `outputs/runbooks/nanobot_local_install.md` as you go.
+  - [ ] **Stage 2a** — Spike 2 ONLY: trust controls (2 hrs hard cap — blowing budget = fail signal). GATE for all other spikes. Verify each criterion via independent channel (Qdrant client, second Telegram client). Log to `outputs/research/nanobotspikeresults/spike2_log.md`
+  - [ ] **Stage 2b** — Spikes 1, 3, 4 (only if 2a passes, 2 hrs each):
+    - Spike 1: Qdrant MCP bridge — new collection (`nanobot_spike_memory`), stratified snapshot with adversarial entries
+    - Spike 3: HF eval — run ratified 10-prompt set, score blind, pass = HF avg ≥ 80% Sonnet 4.5
+    - Spike 4: Direct GitHub API (PyGitHub or `gh` CLI) — push 3 queued issues
+  - [ ] **Stage 3** — Go/No-Go decision (30 min) → document in `decisions_log.md`
+  - [ ] **Stage 3.5** — Rollback drill: simulate nanobot breakage, revert to droid-me, confirm < 5 min
+  - [ ] **Stage 4** — Containerize `nano-twin` (only after Go): write Stage 4 criteria BEFORE starting; Dockerfile + docker-compose alongside existing twin setup; 48-hr soak
+- **Open decisions before Stage 2b:**
+  1. ~~Webhook vs. polling~~ ✅ Polling confirmed (2026-06-02)
+  2. Spike 3 prompt set — ratify in Stage 0.5
+  3. Spike 3 session setup — full twin system prompt vs. bare prompt for HF models?
+  4. Spike 3 scorer — manual (Nich) or automated (fourth model, blind)?
+  5. Spike 2 Telegram verification — second Telegram client/web view ready?
 
 ---
 
@@ -118,6 +156,7 @@
 ---
 
 ## Recently Completed
+- ✅ offlabel.dev deployment — live at offlabel.dev (2026-06-07)
 - ✅ Memory retrieval validation (2026-05-25) — 17/20 pass, 9 Qdrant gaps filled
 - ✅ GitHub Issue #1: `/model` command merged (2026-05-23)
 - *Full history: `/twin/memories/archive/completed_tasks_2026_Q1.md`*
