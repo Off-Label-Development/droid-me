@@ -319,6 +319,7 @@ QDRANT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                         "Results below this value are dropped. Omit for no filter "
                         "(current behavior). Recommended: 0.7+ for high-confidence "
                         "contexts; leave unset for broad recall."
+                    ),
                 },
             },
             "required": ["query"],
