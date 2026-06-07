@@ -116,9 +116,9 @@ def qdrant_search(
         source: Filter by source (e.g., "conversation", "research").
         min_confidence: Minimum confidence threshold (0-1).
         limit: Maximum number of results.
-        score_threshold: Minimum semantic similarity score (0.0–1.0). Results
-            below this value are dropped. None means no floor (current
-            behavior). Use 0.7+ for high-confidence retrieval contexts.
+        score_threshold: Minimum semantic similarity score (for cosine similarity,
+            typically -1.0–1.0). Results below this value are dropped. None means
+            no floor (current behavior). Use 0.7+ for high-confidence retrieval contexts.
 
     Returns:
         Formatted string of search results for Claude to consume.
