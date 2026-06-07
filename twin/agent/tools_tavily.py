@@ -69,14 +69,10 @@ def tavily_search(
         "topic": topic,
         "max_results": max_results,
         "include_answer": include_answer,
+        "time_range": time_range,
+        "include_domains": include_domains,
+        "exclude_domains": exclude_domains,
     }
-
-    if time_range:
-        kwargs["time_range"] = time_range
-    if include_domains:
-        kwargs["include_domains"] = include_domains
-    if exclude_domains:
-        kwargs["exclude_domains"] = exclude_domains
 
     try:
         response = client.search(**kwargs)
