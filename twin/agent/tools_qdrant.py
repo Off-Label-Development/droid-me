@@ -315,11 +315,10 @@ QDRANT_TOOL_DEFINITIONS: list[dict[str, Any]] = [
                 "score_threshold": {
                     "type": "number",
                     "description": (
-                        "Optional minimum semantic similarity score (0.0–1.0). "
+                        "Optional minimum semantic similarity score (for cosine, typically -1.0–1.0). "
                         "Results below this value are dropped. Omit for no filter "
                         "(current behavior). Recommended: 0.7+ for high-confidence "
                         "contexts; leave unset for broad recall."
-                    ),
                 },
             },
             "required": ["query"],
