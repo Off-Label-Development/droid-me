@@ -12,6 +12,7 @@ import pytest
 from twin.agent.dispatcher import ModelTier
 from twin.agent.main import process_response, build_mcp_servers, execute_tool
 from twin.agent.session_stats import init_session
+from twin.config.settings import MODEL_SONNET
 
 
 # ── Helpers ──────────────────────────────────────────────────────
@@ -22,7 +23,7 @@ def _text_response(text: str) -> SimpleNamespace:
         stop_reason="end_turn",
         content=[SimpleNamespace(type="text", text=text)],
         usage=SimpleNamespace(input_tokens=100, output_tokens=50),
-        model="claude-sonnet-4-6",
+        model=MODEL_SONNET,
     )
 
 
@@ -38,7 +39,7 @@ def _tool_use_response(tool_name: str, tool_input: dict, tool_id: str = "tu_001"
             )
         ],
         usage=SimpleNamespace(input_tokens=200, output_tokens=30),
-        model="claude-sonnet-4-6",
+        model=MODEL_SONNET,
     )
 
 
