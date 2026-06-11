@@ -35,21 +35,25 @@
 ### 🔧 HuggingFace / Provider Abstraction — DEFERRED to nanobot spike
 - Decision 2026-05-29: Do not build in droid-me. Research at `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`. Evaluate as part of nanobot spike instead.
 
-### 🔧 Nanobot Integration Spikes — IN PROGRESS (2026-06-04)
-**Stage 0.1 complete. Stage 0.2 next.**
-- **Repo:** `nano-twin` — new repo, nanobot as pip dependency (NOT a fork). Starts as spike consumer, evolves into configured runtime if go-decision lands.
+### 🔧 Nanobot Integration Spikes — IN PROGRESS (2026-06-07)
+**Stage 0.3 in progress.**
+- **Repo:** `nano-droid` — new repo, nanobot as pip dependency (NOT a fork), venv managed by UV. Starts as spike consumer, evolves into configured runtime if go-decision lands.
 - **Reference docs (read before starting any stage):**
   - Rollout plan: `/twin/outputs/research/nanobotspikeresults/rollout_plan_original.md`
   - Rollout critique & revised stage sequence: `/twin/outputs/research/nanobotspikeresults/rollout_plan_critique_and_revisions.md`
   - Spike 2 pass/fail criteria (7 criteria, pre-written): `/twin/outputs/research/nanobotspikeresults/spike2_trust_controls_criteria.md`
   - Spike 3 prompt candidates & rubric: `/twin/outputs/research/nanobotspikeresults/spike3_hf_eval_prompt_candidates.md`
-- **Execution sequence (updated 2026-06-04):**
+- **Execution sequence (updated 2026-06-07):**
   - ✅ **Stage 0.1** — Security & architecture review (2026-06-02). Findings: polling confirmed ✅, MCP subprocess exec (no eval) ✅, hooks in-process (blast radius = daemon user — expected, Stage 4 container required) ⚠️, Pydantic config parsing ✅, built-in workspace boundary enforcement ✅, SSRF protection built in ✅. No categorical blockers.
-  - [ ] **Stage 0.2** — Create `nano-twin` repo (5 min) ← NEXT
-  - [ ] **Stage 0.3** — Workspace hygiene (10 min): separate venv, separate `.env`, scoped GitHub PAT (one test repo only)
-  - [ ] **Stage 0.4** — Telegram test bot (5 min) — polling confirmed, no tunnel needed. New bot via @BotFather, separate token from droid-me.
-  - [ ] **Stage 0.5** — Spike 3 prompt review (2026-06-04): read `spike3_hf_eval_prompt_candidates.md`, ratify or adjust the recommended 10-prompt set (P02, P03, P06, P09, P10, P12, P13, P17, P19, P20). Resolve session setup and scorer decisions before Stage 2b.
-  - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): `pip install nanobot` in nano-twin venv, pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `outputs/runbooks/nanobot_local_install.md` as you go.
+  - ✅ **Stage 0.2** — `nano-droid` repo created (2026-06-07). nanobot installed as pip dependency via UV venv.
+  - 🔧 **Stage 0.3** — Workspace hygiene (10 min) ← CURRENT
+    - ✅ venv created (UV)
+    - ✅ new Anthropic key created
+    - [ ] `.env` file — same format as droid-me, new key, no Composio credentials
+    - [ ] Scoped GitHub PAT — one test repo only
+  - [ ] **Stage 0.4** — Telegram test bot (5 min) — new bot via @BotFather, separate token from droid-me.
+  - [ ] **Stage 0.5** — Spike 3 prompt review: read `spike3_hf_eval_prompt_candidates.md`, ratify or adjust the recommended 10-prompt set (P02, P03, P06, P09, P10, P12, P13, P17, P19, P20). Resolve session setup and scorer decisions before Stage 2b.
+  - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `outputs/runbooks/nanobot_local_install.md` as you go.
   - [ ] **Stage 2a** — Spike 2 ONLY: trust controls (2 hrs hard cap — blowing budget = fail signal). GATE for all other spikes. Verify each criterion via independent channel (Qdrant client, second Telegram client). Log to `outputs/research/nanobotspikeresults/spike2_log.md`
   - [ ] **Stage 2b** — Spikes 1, 3, 4 (only if 2a passes, 2 hrs each):
     - Spike 1: Qdrant MCP bridge — new collection (`nanobot_spike_memory`), stratified snapshot with adversarial entries
@@ -57,7 +61,7 @@
     - Spike 4: Direct GitHub API (PyGitHub or `gh` CLI) — push 3 queued issues
   - [ ] **Stage 3** — Go/No-Go decision (30 min) → document in `decisions_log.md`
   - [ ] **Stage 3.5** — Rollback drill: simulate nanobot breakage, revert to droid-me, confirm < 5 min
-  - [ ] **Stage 4** — Containerize `nano-twin` (only after Go): write Stage 4 criteria BEFORE starting; Dockerfile + docker-compose alongside existing twin setup; 48-hr soak
+  - [ ] **Stage 4** — Containerize `nano-droid` (only after Go): write Stage 4 criteria BEFORE starting; Dockerfile + docker-compose alongside existing twin setup; 48-hr soak
 - **Open decisions before Stage 2b:**
   1. ~~Webhook vs. polling~~ ✅ Polling confirmed (2026-06-02)
   2. Spike 3 prompt set — ratify in Stage 0.5
@@ -68,6 +72,27 @@
 ---
 
 ## Backlog / Ideas
+
+### 🔬 Research — Peter Attia, MD (added 2026-06-07)
+- **Who:** Longevity physician, author of *Outlive: The Science and Art of Longevity* (2023, #1 NYT Bestseller), host of *The Peter Attia Drive* podcast, founder of *Early Medical* practice. Canadian-American, trained at Johns Hopkins (surgery), Stanford (oncology research).
+- **Why:** Primary evidence-rigorous counterbalance to Sinclair. Where Sinclair leads with compelling theory and N=1 self-experimentation, Attia leads with clinical applicability, risk-adjusted evidence evaluation, and what he calls "Medicine 3.0" — proactive, personalized, prevention-first medicine.
+- **Scope for research:**
+  - Core framework: Medicine 3.0 (vs. Medicine 1.0/2.0) — what is it, how does it reframe longevity practice?
+  - The "Four Horsemen" of chronic disease (heart disease, cancer, neurodegenerative disease, metabolic dysfunction) — Attia's primary targets
+  - His evidence stance on NMN, resveratrol, metformin — where does he agree/disagree with Sinclair?
+  - Exercise as the #1 longevity lever — his specific framework (Zone 2, VO2 max, strength)
+  - Sleep, emotional health as longevity pillars
+  - His view on rapamycin (he takes it; more cautious framing than Sinclair)
+  - Biomarker tracking: ApoB, Lp(a), insulin, glucose — what he monitors and why
+  - Business / network: Early Medical, The Drive podcast, relationships with Sinclair, Peter Diamandis, Bryan Johnson
+  - Any known controversies (Epstein email disclosure noted in Wikipedia — surface and assess)
+- **Seed context from existing knowledge:**
+  - Sinclair profile links to Attia as "respectful but more evidence-cautious counterpoint" — Ep. 27 of The Drive with Sinclair is a direct comparison opportunity
+  - Metformin research item: Attia has publicly gone back and forth on metformin — he stopped taking it; his reasoning is relevant
+  - Resveratrol: Attia is likely aligned with Brenner's critique — surface his specific position
+- **Output:** `/twin/outputs/research/people/peter_attia_profile.md` — same structure as Sinclair file
+- **Qdrant tags to connect:** `longevity`, `anti-aging`, `metformin`, `medicine-3.0`, `evidence-based`, `knowledge-graph`
+- **Status:** Queued
 
 ### Docling Embeddings — Explore as Nomic Replacement or Multimodal Augment (2026-06-01) 🟡 DEFERRED — post Phase 2 go/no-go
 - **What it is:** Docling is described as a multimodal document processing library/embedding capability (IBM Research, open source). Nich identified it as a potential replacement for nomic-embed-text or augment for non-text ingestion.
@@ -136,6 +161,12 @@
 ### Spellcheck / Typo Correction Layer (2026-05-28)
 - [ ] Build spellcheck layer between Nich's raw input and twin consumption (Telegram pre-processing)
 - **Goal:** Silently correct typos; log corrections without being intrusive
+
+### Research — Metformin: Anti-Aging & Inflammation Suppression (added 2026-06-07)
+- **Scope:** AMPK activation, mTOR inhibition, mitochondrial effects; anti-inflammatory evidence base; TAME trial; off-label supplement use, dosing, safety, contraindications; longevity community consensus
+- **Cross-reference:** Sinclair profile (`outputs/research/people/david_sinclair_profile.md`) — takes 1g/day, skips on exercise days
+- **Output:** `/twin/outputs/research/metformin_anti_aging.md`
+- **Status:** Queued
 
 ### Phase 1b Enhancements *(lower priority — many obsoleted by nanobot)*
 - [ ] Google Drive write operations
