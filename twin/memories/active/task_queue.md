@@ -35,24 +35,28 @@
 ### 🔧 HuggingFace / Provider Abstraction — DEFERRED to nanobot spike
 - Decision 2026-05-29: Do not build in droid-me. Research at `/twin/outputs/research/2026-05-29_huggingface_provider_abstraction.md`. Evaluate as part of nanobot spike instead.
 
-### 🔧 Nanobot Integration Spikes — IN PROGRESS (2026-06-07)
-**Stage 0.3 in progress.**
+### 🔧 Nanobot Integration Spikes — IN PROGRESS (2026-06-12)
+**Stage 0.5 is next. Stages 0.1–0.4 complete.**
 - **Repo:** `nano-droid` — new repo, nanobot as pip dependency (NOT a fork), venv managed by UV. Starts as spike consumer, evolves into configured runtime if go-decision lands.
 - **Reference docs (read before starting any stage):**
   - Rollout plan: `/twin/outputs/research/nanobotspikeresults/rollout_plan_original.md`
   - Rollout critique & revised stage sequence: `/twin/outputs/research/nanobotspikeresults/rollout_plan_critique_and_revisions.md`
   - Spike 2 pass/fail criteria (7 criteria, pre-written): `/twin/outputs/research/nanobotspikeresults/spike2_trust_controls_criteria.md`
   - Spike 3 prompt candidates & rubric: `/twin/outputs/research/nanobotspikeresults/spike3_hf_eval_prompt_candidates.md`
-- **Execution sequence (updated 2026-06-07):**
+- **Execution sequence (updated 2026-06-12):**
   - ✅ **Stage 0.1** — Security & architecture review (2026-06-02). Findings: polling confirmed ✅, MCP subprocess exec (no eval) ✅, hooks in-process (blast radius = daemon user — expected, Stage 4 container required) ⚠️, Pydantic config parsing ✅, built-in workspace boundary enforcement ✅, SSRF protection built in ✅. No categorical blockers.
   - ✅ **Stage 0.2** — `nano-droid` repo created (2026-06-07). nanobot installed as pip dependency via UV venv.
-  - 🔧 **Stage 0.3** — Workspace hygiene (10 min) ← CURRENT
+  - ✅ **Stage 0.3** — Workspace hygiene complete (2026-06-12).
     - ✅ venv created (UV)
     - ✅ new Anthropic key created
-    - [ ] `.env` file — same format as droid-me, new key, no Composio credentials
-    - [ ] Scoped GitHub PAT — one test repo only
-  - [ ] **Stage 0.4** — Telegram test bot (5 min) — new bot via @BotFather, separate token from droid-me.
-  - [ ] **Stage 0.5** — Spike 3 prompt review: read `spike3_hf_eval_prompt_candidates.md`, ratify or adjust the recommended 10-prompt set (P02, P03, P06, P09, P10, P12, P13, P17, P19, P20). Resolve session setup and scorer decisions before Stage 2b.
+    - ✅ `.env` file — new key, no Composio credentials
+    - ✅ Scoped GitHub PAT — fine-grained, one test repo only (Contents + Issues read/write)
+  - ✅ **Stage 0.4** — Telegram test bot created (2026-06-12). New bot via @BotFather, separate token from droid-me. Token documented.
+  - 🔧 **Stage 0.5** — Spike 3 prompt review ← CURRENT
+    - [ ] Read `spike3_hf_eval_prompt_candidates.md`
+    - [ ] Ratify or adjust recommended 10-prompt set (P02, P03, P06, P09, P10, P12, P13, P17, P19, P20)
+    - [ ] Resolve: Spike 3 session setup — full twin system prompt vs. bare prompt for HF models?
+    - [ ] Resolve: Spike 3 scorer — manual (Nich) or automated (fourth model, blind)?
   - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `outputs/runbooks/nanobot_local_install.md` as you go.
   - [ ] **Stage 2a** — Spike 2 ONLY: trust controls (2 hrs hard cap — blowing budget = fail signal). GATE for all other spikes. Verify each criterion via independent channel (Qdrant client, second Telegram client). Log to `outputs/research/nanobotspikeresults/spike2_log.md`
   - [ ] **Stage 2b** — Spikes 1, 3, 4 (only if 2a passes, 2 hrs each):
@@ -62,6 +66,7 @@
   - [ ] **Stage 3** — Go/No-Go decision (30 min) → document in `decisions_log.md`
   - [ ] **Stage 3.5** — Rollback drill: simulate nanobot breakage, revert to droid-me, confirm < 5 min
   - [ ] **Stage 4** — Containerize `nano-droid` (only after Go): write Stage 4 criteria BEFORE starting; Dockerfile + docker-compose alongside existing twin setup; 48-hr soak
+  - [ ] **Stage 5 (new — added 2026-06-12)** — Hermes harvest spike (½ day): install Hermes locally, connect to one provider + Telegram, run as daily driver ~1 week. Goal: feel the memory model, skill loop, and gateway UX firsthand; harvest design decisions for back-porting.
 - **Open decisions before Stage 2b:**
   1. ~~Webhook vs. polling~~ ✅ Polling confirmed (2026-06-02)
   2. Spike 3 prompt set — ratify in Stage 0.5

@@ -38,6 +38,15 @@
 - **Flag at:** 25% / 50% / 75% of respective window
 - **Live data:** Read `scratch/session_stats.json` for current token usage, cost, tool calls. Do not estimate when the file is available.
 
+## Qdrant Search — Query Construction (2026-06-12)
+**Short queries + score_threshold is a bad combination.** Short queries produce lower cosine similarity scores against long documents — the threshold filters out valid results even when the content is present.
+
+**Rules:**
+- Use descriptive, multi-term queries (5-10+ words) that reflect the content of the target document, not just its name.
+- Reserve `score_threshold` (e.g. 0.75) for **high-confidence retrieval contexts**: identity lookups, active project state, known decisions where you need precision over recall.
+- **Omit score_threshold** for exploratory searches or when verifying a write — use limit instead and inspect top results manually.
+- If a search returns nothing useful, drop the threshold or rewrite the query before concluding the entry is missing.
+
 ## Memory Architecture (2026-03-21)
 - **Active Memory (`/twin/memories/`):** Loaded at runtime. Keep lean. Files: current_projects.md, decisions_log.md, task_queue.md, identity/, knowledge/, meta/
 - **Long-Term Memory (Qdrant):** Not loaded at runtime — retrieved on demand. Store extensive docs, past decisions, research findings here.
@@ -53,3 +62,4 @@
 - Echoing back what was just said
 - Skimming tool output and reporting success without reading the full response
 - Estimating context usage when `scratch/session_stats.json` is available — read the file instead
+- Short queries with score_threshold for Qdrant — use descriptive queries; drop threshold for verification searches
