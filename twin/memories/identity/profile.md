@@ -23,3 +23,13 @@ Works in mental health — relevant context for healthcare venture alignment.
 Uses the Endeavor Evaluation Framework (3-axis: Compounding Value, Personal Resonance, Planetary Impact). Scores 1-5 per axis. Must-pass filters: PR ≥ 2, PI ≥ 1.
 
 Principle: Momentum over perfection for non-critical decisions. Never compromise on must-haves.
+
+## Architect-Builder Caveat (2026-06-16)
+The "Architect-Builder" archetype is accurate for POC/passion work and has driven the digital twin this far — but it does NOT scale and should NOT be used to justify self-hosted/self-maintained tooling choices by default.
+
+**Hard rule:** Ownership overhead is a real cost. Every self-maintained piece is a liability that competes with W-2, ventures, and life. The digital twin self-hosting is justified because:
+1. The overhead is only now approaching practical limits
+2. It has real inference cost savings potential (not yet proven)
+3. Control over sensitive domain memory (healthcare, investment, Elephas)
+
+Outside of those specific justifications, default to managed/hosted solutions. Do not recommend self-hosted options unless they clear a high bar: materially better on cost OR control, with overhead explicitly accounted for.
