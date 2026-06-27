@@ -1,6 +1,6 @@
 """Unit tests for twin.agent.eval_runner.
 
-All tests are fully mocked — no real API calls, no filesystem writes.
+All tests are fully mocked — no real API calls; filesystem writes are limited to a temporary directory (tmp_path).
 Validates the eval runner's output structure, blind scoring logic,
 and provider factory behaviour.
 """
