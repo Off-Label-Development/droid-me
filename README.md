@@ -173,11 +173,11 @@ Tests run automatically via GitHub Actions on every push to `main` and on every 
 ## Spike 3 provider eval
 
 Spike 3 is gated behind the Stage 1 smoke test runbook at
-`/home/runner/work/droid-me/droid-me/twin/outputs/runbooks/nanobot_local_install.md`.
+`twin/outputs/runbooks/nanobot_local_install.md`.
 Do **not** run the quality eval until that runbook is marked PASS.
 
 The eval runner lives at `python -m twin.agent.eval_runner` and writes outputs to
-`/home/runner/work/droid-me/droid-me/twin/outputs/research/nanobotspikeresults/`.
+`twin/outputs/research/nanobotspikeresults/`.
 
 ### Provider scope
 

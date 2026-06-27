@@ -349,6 +349,7 @@ def build_providers_from_env() -> list[ModelProvider]:
     scope = os.getenv("SPIKE3_TEST_SCOPE", "all")
     if scope.strip().lower() not in VALID_TEST_SCOPES:
         logger.warning("Unknown SPIKE3_TEST_SCOPE=%r — defaulting to 'all'.", scope)
+        scope = "all"
     active_provider_families = requested or _provider_families_for_scope(scope)
 
     providers: list[ModelProvider] = []
