@@ -296,7 +296,10 @@ class TestBuildProvidersFromEnv:
             "HF_API_KEY": "hf-key",
             "OLLAMA_API_KEY": "ollama-key",
         }
-        with patch("twin.agent.providers.AnthropicProvider", side_effect=lambda model, api_key: SimpleNamespace(model_id=f"anthropic/{model}")) as anthropic_provider, \
+        with patch(
+            "twin.agent.providers.AnthropicProvider",
+            side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"anthropic/{model}"),
+        ) as anthropic_provider, \
              patch("twin.agent.providers.HuggingFaceProvider") as hf_provider, \
              patch("twin.agent.providers.OllamaProvider") as ollama_provider, \
              patch.dict(os.environ, env, clear=True):
@@ -313,8 +316,14 @@ class TestBuildProvidersFromEnv:
             "HF_API_KEY": "hf-key",
             "OLLAMA_API_KEY": "ollama-key",
         }
-        with patch("twin.agent.providers.HuggingFaceProvider", side_effect=lambda model, api_key: SimpleNamespace(model_id=f"hf/{model}")) as hf_provider, \
-             patch("twin.agent.providers.OllamaProvider", side_effect=lambda model, base_url, api_key: SimpleNamespace(model_id=f"ollama/{model}")) as ollama_provider, \
+        with patch(
+            "twin.agent.providers.HuggingFaceProvider",
+            side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"hf/{model}"),
+        ) as hf_provider, \
+             patch(
+                 "twin.agent.providers.OllamaProvider",
+                 side_effect=lambda model=None, base_url=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"ollama/{model}"),
+             ) as ollama_provider, \
              patch.dict(os.environ, env, clear=True):
             providers = build_providers_from_env()
 
@@ -330,7 +339,10 @@ class TestBuildProvidersFromEnv:
             "SPIKE3_TEST_SCOPE": "candidates",
             "HF_API_KEY": "hf-key",
         }
-        with patch("twin.agent.providers.HuggingFaceProvider", side_effect=lambda model, api_key: SimpleNamespace(model_id=f"hf/{model}")) as hf_provider, \
+        with patch(
+            "twin.agent.providers.HuggingFaceProvider",
+            side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"hf/{model}"),
+        ) as hf_provider, \
              patch("twin.agent.providers.OllamaProvider") as ollama_provider, \
              patch.dict(os.environ, env, clear=True):
             providers = build_providers_from_env()
@@ -346,7 +358,7 @@ class TestBuildProvidersFromEnv:
         }
         with patch(
             "twin.agent.providers.OllamaProvider",
-            side_effect=lambda model, base_url, api_key: SimpleNamespace(model_id=f"ollama/{model}"),
+            side_effect=lambda model=None, base_url=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"ollama/{model}"),
         ) as ollama_provider, patch.dict(os.environ, env, clear=True):
             providers = build_providers_from_env()
 

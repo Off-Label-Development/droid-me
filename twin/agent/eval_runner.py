@@ -65,6 +65,9 @@ DEFAULT_OLLAMA_MODELS = (
     "Qwen3.6:27b-cloud",
     "kimi-k2.6:cloud",
 )
+BASELINE_PROVIDER_FAMILIES = {"anthropic"}
+CANDIDATE_PROVIDER_FAMILIES = {"hf", "ollama"}
+ALL_PROVIDER_FAMILIES = BASELINE_PROVIDER_FAMILIES | CANDIDATE_PROVIDER_FAMILIES
 VALID_TEST_SCOPES = {"baseline", "candidates", "all"}
 
 # ── Scoped context block ──────────────────────────────────────────
@@ -197,14 +200,14 @@ def _provider_families_for_scope(scope: str) -> set[str]:
     """Map a Spike 3 test scope to provider families."""
     normalized_scope = scope.strip().lower()
     if normalized_scope == "baseline":
-        return {"anthropic"}
+        return set(BASELINE_PROVIDER_FAMILIES)
     if normalized_scope == "candidates":
-        return {"hf", "ollama"}
-    return {"anthropic", "hf", "ollama"}
+        return set(CANDIDATE_PROVIDER_FAMILIES)
+    return set(ALL_PROVIDER_FAMILIES)
 
 
-def _ollama_model_requires_token(model: str) -> bool:
-    """Return True when the Ollama model name indicates a cloud-only model."""
+def _ollama_model_needs_auth(model: str) -> bool:
+    """Return True when the configured Ollama model should only run with auth."""
     normalized_model = model.strip().lower()
     default_cloud_models = {candidate.lower() for candidate in DEFAULT_OLLAMA_MODELS}
     return (
@@ -391,7 +394,7 @@ def build_providers_from_env() -> list[ModelProvider]:
 
         if not ollama_token:
             cloud_models = [
-                model for model in ollama_models if _ollama_model_requires_token(model)
+                model for model in ollama_models if _ollama_model_needs_auth(model)
             ]
             if cloud_models:
                 logger.warning(
@@ -399,7 +402,7 @@ def build_providers_from_env() -> list[ModelProvider]:
                     ", ".join(cloud_models),
                 )
             ollama_models = [
-                model for model in ollama_models if not _ollama_model_requires_token(model)
+                model for model in ollama_models if not _ollama_model_needs_auth(model)
             ]
 
         if not ollama_models:
