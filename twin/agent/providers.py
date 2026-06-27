@@ -12,6 +12,7 @@ pulling in the full agent stack.
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Optional
 
 import httpx
 
@@ -33,6 +34,7 @@ class ModelResponse:
         latency_ms:     Wall-clock time for the call in milliseconds.
         tokens_used:    Total tokens consumed (input + output), if available.
         error:          Error message string if the call failed, else None.
+    """
 
     model_id: str
     prompt_id: str
