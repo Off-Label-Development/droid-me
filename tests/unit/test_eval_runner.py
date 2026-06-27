@@ -18,6 +18,7 @@ import pytest
 from twin.agent.eval_runner import (
     PROMPTS,
     SCOPED_CONTEXT_BLOCK,
+    _counter_to_label,
     build_providers_from_env,
     run_eval,
 )
@@ -70,6 +71,12 @@ class TestPromptSet:
 
 
 class TestRunEval:
+    def test_counter_to_label_examples(self):
+        assert _counter_to_label(0) == "A"
+        assert _counter_to_label(25) == "Z"
+        assert _counter_to_label(26) == "AA"
+        assert _counter_to_label(27) == "AB"
+
     def test_creates_three_output_files(self, tmp_path: Path):
         provider = _make_stub_provider("model-a")
         run_eval([provider], output_dir=tmp_path)
