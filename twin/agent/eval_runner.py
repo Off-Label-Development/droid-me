@@ -385,7 +385,8 @@ def build_providers_from_env() -> list[ModelProvider]:
                         providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
                     except ImportError as exc:
                         logger.warning(
-                            "huggingface_hub not installed — skipping HuggingFace provider (%s)",
+                            "Failed to instantiate HuggingFace provider for %s (%s)",
+                            hf_model,
                             exc,
                         )
                         continue
