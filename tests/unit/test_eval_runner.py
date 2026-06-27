@@ -338,3 +338,21 @@ class TestBuildProvidersFromEnv:
         assert [provider.model_id for provider in providers] == [f"hf/{model}" for model in DEFAULT_HF_MODELS]
         hf_provider.assert_called_once()
         ollama_provider.assert_not_called()
+
+    def test_ollama_without_token_keeps_local_models_and_skips_cloud_models(self):
+        env = {
+            "SPIKE3_PROVIDERS": "ollama",
+            "OLLAMA_MODELS": "llama3:8b,kimi-k2.6:cloud",
+        }
+        with patch(
+            "twin.agent.providers.OllamaProvider",
+            side_effect=lambda model, base_url, api_key: SimpleNamespace(model_id=f"ollama/{model}"),
+        ) as ollama_provider, patch.dict(os.environ, env, clear=True):
+            providers = build_providers_from_env()
+
+        assert [provider.model_id for provider in providers] == ["ollama/llama3:8b"]
+        ollama_provider.assert_called_once_with(
+            model="llama3:8b",
+            base_url="http://localhost:11434",
+            api_key="",
+        )

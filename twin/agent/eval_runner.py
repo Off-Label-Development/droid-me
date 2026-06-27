@@ -206,7 +206,12 @@ def _provider_families_for_scope(scope: str) -> set[str]:
 def _ollama_model_requires_token(model: str) -> bool:
     """Return True when the Ollama model name indicates a cloud-only model."""
     normalized_model = model.strip().lower()
-    return normalized_model.endswith("-cloud") or normalized_model.endswith(":cloud")
+    default_cloud_models = {candidate.lower() for candidate in DEFAULT_OLLAMA_MODELS}
+    return (
+        normalized_model in default_cloud_models
+        or normalized_model.endswith("-cloud")
+        or normalized_model.endswith(":cloud")
+    )
 
 
 # ── Eval runner ───────────────────────────────────────────────────
@@ -383,9 +388,22 @@ def build_providers_from_env() -> list[ModelProvider]:
         ollama_token = os.getenv("OLLAMA_API_KEY", "") or os.getenv("OLLAMA_TOKEN", "")
         ollama_models = _resolve_model_list("OLLAMA_MODELS", "OLLAMA_MODEL", DEFAULT_OLLAMA_MODELS)
 
-        if any(_ollama_model_requires_token(model) for model in ollama_models) and not ollama_token:
+        if not ollama_token:
+            cloud_models = [
+                model for model in ollama_models if _ollama_model_requires_token(model)
+            ]
+            if cloud_models:
+                logger.warning(
+                    "OLLAMA_API_KEY/OLLAMA_TOKEN not set — skipping Ollama Cloud providers: %s",
+                    ", ".join(cloud_models),
+                )
+            ollama_models = [
+                model for model in ollama_models if not _ollama_model_requires_token(model)
+            ]
+
+        if not ollama_models:
             logger.warning(
-                "OLLAMA_API_KEY/OLLAMA_TOKEN not set — skipping Ollama Cloud providers."
+                "No Ollama providers configured after applying auth requirements."
             )
         else:
             for ollama_model in ollama_models:
