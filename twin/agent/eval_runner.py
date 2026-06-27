@@ -290,8 +290,12 @@ def build_providers_from_env() -> list[ModelProvider]:
         hf_key = os.getenv("HF_API_KEY", "")
         if hf_key:
             hf_model = os.getenv("HF_MODEL", "Qwen/Qwen2.5-72B-Instruct")
-            providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
-            logger.info("HuggingFace provider registered: %s", hf_model)
+            try:
+                providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
+            except ImportError as exc:
+                logger.warning("huggingface_hub not installed — skipping HuggingFace provider (%s)", exc)
+            else:
+                logger.info("HuggingFace provider registered: %s", hf_model)
         else:
             logger.warning("HF_API_KEY not set — skipping HuggingFace provider.")
 
