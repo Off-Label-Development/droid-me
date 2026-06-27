@@ -208,10 +208,25 @@ def run_eval(
         blind_results.append(blind_row)
 
     blind_path = output_dir / f"spike3_blind_{timestamp}.csv"
+    fieldnames = (
+        list(blind_results[0].keys())
+        if blind_results
+        else [
+            "timestamp",
+            "prompt_id",
+            "prompt_text",
+            "model_id",
+            "response_text",
+            "latency_ms",
+            "tokens_used",
+            "error",
+        ]
+    )
     with open(blind_path, "w", newline="", encoding="utf-8") as fh:
-        writer = csv.DictWriter(fh, fieldnames=list(blind_results[0].keys()))
+        writer = csv.DictWriter(fh, fieldnames=fieldnames)
         writer.writeheader()
-        writer.writerows(blind_results)
+        if blind_results:
+            writer.writerows(blind_results)
 
     # Save label reveal file — open AFTER scoring is complete
     reveal_path = output_dir / f"spike3_reveal_{timestamp}.json"
