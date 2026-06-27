@@ -200,10 +200,10 @@ def _provider_families_for_scope(scope: str) -> set[str]:
     """Map a Spike 3 test scope to provider families."""
     normalized_scope = scope.strip().lower()
     if normalized_scope == "baseline":
-        return set(BASELINE_PROVIDER_FAMILIES)
+        return BASELINE_PROVIDER_FAMILIES.copy()
     if normalized_scope == "candidates":
-        return set(CANDIDATE_PROVIDER_FAMILIES)
-    return set(ALL_PROVIDER_FAMILIES)
+        return CANDIDATE_PROVIDER_FAMILIES.copy()
+    return ALL_PROVIDER_FAMILIES.copy()
 
 
 def _ollama_model_needs_auth(model: str) -> bool:
@@ -372,16 +372,23 @@ def build_providers_from_env() -> list[ModelProvider]:
         hf_key = os.getenv("HF_API_KEY", "")
         if hf_key:
             hf_models = _resolve_model_list("HF_MODELS", "HF_MODEL", DEFAULT_HF_MODELS)
-            for hf_model in hf_models:
-                try:
-                    providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
-                except ImportError as exc:
-                    logger.warning(
-                        "huggingface_hub not installed — skipping HuggingFace provider (%s)",
-                        exc,
-                    )
-                    break
-                else:
+            try:
+                import huggingface_hub  # noqa: F401
+            except ImportError as exc:
+                logger.warning(
+                    "huggingface_hub not installed — skipping HuggingFace provider (%s)",
+                    exc,
+                )
+            else:
+                for hf_model in hf_models:
+                    try:
+                        providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
+                    except ImportError as exc:
+                        logger.warning(
+                            "huggingface_hub not installed — skipping HuggingFace provider (%s)",
+                            exc,
+                        )
+                        continue
                     logger.info("HuggingFace provider registered: %s", hf_model)
         else:
             logger.warning("HF_API_KEY not set — skipping HuggingFace provider.")

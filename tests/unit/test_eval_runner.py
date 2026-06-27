@@ -44,6 +44,26 @@ def _make_stub_provider(model_id: str, response_text: str = "stub response") -> 
     return provider
 
 
+def _eval_env(**overrides: str) -> dict[str, str]:
+    """Build an isolated env mapping for eval runner provider tests."""
+    env = {
+        "ANTHROPIC_API_KEY": "",
+        "ANTHROPIC_MODEL": "claude-sonnet-4-6",
+        "HF_API_KEY": "",
+        "HF_MODEL": "",
+        "HF_MODELS": "",
+        "OLLAMA_API_KEY": "",
+        "OLLAMA_TOKEN": "",
+        "OLLAMA_BASE_URL": "http://localhost:11434",
+        "OLLAMA_MODEL": "",
+        "OLLAMA_MODELS": "",
+        "SPIKE3_PROVIDERS": "",
+        "SPIKE3_TEST_SCOPE": "all",
+    }
+    env.update(overrides)
+    return env
+
+
 # ── PROMPTS & SCOPED_CONTEXT_BLOCK ──────────────────────────────
 
 
@@ -230,12 +250,8 @@ class TestRunEval:
 
 class TestBuildProvidersFromEnv:
     def test_returns_empty_list_when_no_keys_set(self):
-        env = {
-            "ANTHROPIC_API_KEY": "",
-            "HF_API_KEY": "",
-            "SPIKE3_PROVIDERS": "anthropic,hf",
-        }
-        with patch.dict(os.environ, env, clear=True):
+        env = _eval_env(SPIKE3_PROVIDERS="anthropic,hf")
+        with patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         # With explicit list anthropic,hf and no Ollama in that list, Ollama is excluded
@@ -244,65 +260,62 @@ class TestBuildProvidersFromEnv:
         assert len(providers) == 0
 
     def test_returns_anthropic_provider_when_key_set(self):
-        env = {
-            "ANTHROPIC_API_KEY": "test-key",
-            "SPIKE3_PROVIDERS": "anthropic",
-        }
+        env = _eval_env(
+            ANTHROPIC_API_KEY="test-key",
+            SPIKE3_PROVIDERS="anthropic",
+        )
         with patch("twin.agent.providers.anthropic_sdk.Anthropic"), \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert len(providers) == 1
         assert providers[0].model_id == "claude-sonnet-4-6"
 
     def test_returns_ollama_provider_when_requested(self):
-        env = {
-            "SPIKE3_PROVIDERS": "ollama",
-            "OLLAMA_MODEL": "llama3:8b",
-        }
-        with patch.dict(os.environ, env, clear=True):
+        env = _eval_env(
+            SPIKE3_PROVIDERS="ollama",
+            OLLAMA_MODEL="llama3:8b",
+        )
+        with patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert len(providers) == 1
         assert providers[0].model_id == "ollama/llama3:8b"
 
     def test_custom_anthropic_model_from_env(self):
-        env = {
-            "ANTHROPIC_API_KEY": "k",
-            "ANTHROPIC_MODEL": "claude-test-override",
-            "SPIKE3_PROVIDERS": "anthropic",
-        }
+        env = _eval_env(
+            ANTHROPIC_API_KEY="k",
+            ANTHROPIC_MODEL="claude-test-override",
+            SPIKE3_PROVIDERS="anthropic",
+        )
         with patch("twin.agent.providers.anthropic_sdk.Anthropic"), \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert providers[0].model_id == "claude-test-override"
 
     def test_hf_import_error_is_caught(self):
-        env = {
-            "HF_API_KEY": "k",
-            "SPIKE3_PROVIDERS": "hf",
-        }
+        env = _eval_env(HF_API_KEY="k", SPIKE3_PROVIDERS="hf")
         with patch("twin.agent.providers.HuggingFaceProvider", side_effect=ImportError("missing")), \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert providers == []
 
     def test_baseline_scope_only_registers_anthropic(self):
-        env = {
-            "SPIKE3_TEST_SCOPE": "baseline",
-            "ANTHROPIC_API_KEY": "anthropic-key",
-            "HF_API_KEY": "hf-key",
-            "OLLAMA_API_KEY": "ollama-key",
-        }
+        env = _eval_env(
+            SPIKE3_TEST_SCOPE="baseline",
+            ANTHROPIC_API_KEY="anthropic-key",
+            HF_API_KEY="hf-key",
+            OLLAMA_API_KEY="ollama-key",
+        )
         with patch(
             "twin.agent.providers.AnthropicProvider",
             side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"anthropic/{model}"),
         ) as anthropic_provider, \
              patch("twin.agent.providers.HuggingFaceProvider") as hf_provider, \
              patch("twin.agent.providers.OllamaProvider") as ollama_provider, \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert [provider.model_id for provider in providers] == ["anthropic/claude-sonnet-4-6"]
@@ -311,11 +324,11 @@ class TestBuildProvidersFromEnv:
         ollama_provider.assert_not_called()
 
     def test_candidates_scope_registers_all_default_candidate_models(self):
-        env = {
-            "SPIKE3_TEST_SCOPE": "candidates",
-            "HF_API_KEY": "hf-key",
-            "OLLAMA_API_KEY": "ollama-key",
-        }
+        env = _eval_env(
+            SPIKE3_TEST_SCOPE="candidates",
+            HF_API_KEY="hf-key",
+            OLLAMA_API_KEY="ollama-key",
+        )
         with patch(
             "twin.agent.providers.HuggingFaceProvider",
             side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"hf/{model}"),
@@ -324,7 +337,7 @@ class TestBuildProvidersFromEnv:
                  "twin.agent.providers.OllamaProvider",
                  side_effect=lambda model=None, base_url=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"ollama/{model}"),
              ) as ollama_provider, \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         expected_model_ids = [f"hf/{model}" for model in DEFAULT_HF_MODELS] + [
@@ -335,16 +348,16 @@ class TestBuildProvidersFromEnv:
         assert ollama_provider.call_count == len(DEFAULT_OLLAMA_MODELS)
 
     def test_candidates_scope_skips_ollama_cloud_models_without_token(self):
-        env = {
-            "SPIKE3_TEST_SCOPE": "candidates",
-            "HF_API_KEY": "hf-key",
-        }
+        env = _eval_env(
+            SPIKE3_TEST_SCOPE="candidates",
+            HF_API_KEY="hf-key",
+        )
         with patch(
             "twin.agent.providers.HuggingFaceProvider",
             side_effect=lambda model=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"hf/{model}"),
         ) as hf_provider, \
              patch("twin.agent.providers.OllamaProvider") as ollama_provider, \
-             patch.dict(os.environ, env, clear=True):
+             patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert [provider.model_id for provider in providers] == [f"hf/{model}" for model in DEFAULT_HF_MODELS]
@@ -352,14 +365,14 @@ class TestBuildProvidersFromEnv:
         ollama_provider.assert_not_called()
 
     def test_ollama_without_token_keeps_local_models_and_skips_cloud_models(self):
-        env = {
-            "SPIKE3_PROVIDERS": "ollama",
-            "OLLAMA_MODELS": "llama3:8b,kimi-k2.6:cloud",
-        }
+        env = _eval_env(
+            SPIKE3_PROVIDERS="ollama",
+            OLLAMA_MODELS="llama3:8b,kimi-k2.6:cloud",
+        )
         with patch(
             "twin.agent.providers.OllamaProvider",
             side_effect=lambda model=None, base_url=None, api_key=None, **kwargs: SimpleNamespace(model_id=f"ollama/{model}"),
-        ) as ollama_provider, patch.dict(os.environ, env, clear=True):
+        ) as ollama_provider, patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
         assert [provider.model_id for provider in providers] == ["ollama/llama3:8b"]
