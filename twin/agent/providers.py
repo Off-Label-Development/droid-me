@@ -16,7 +16,7 @@ from typing import Optional
 
 import httpx
 
-import anthropic as _anthropic
+import anthropic as anthropic_sdk
 
 
 # ── Response model ─────────────────────────────────────────────
@@ -82,7 +82,7 @@ class AnthropicProvider(ModelProvider):
 
     def __init__(self, model: str = "claude-sonnet-4-6", api_key: str = "") -> None:
         self._model = model
-        self._client = _anthropic.Anthropic(api_key=api_key or None)
+        self._client = anthropic_sdk.Anthropic(api_key=api_key or None)
 
     @property
     def model_id(self) -> str:
@@ -126,7 +126,13 @@ class HuggingFaceProvider(ModelProvider):
     """
 
     def __init__(self, model: str, api_key: str = "") -> None:
-        from huggingface_hub import InferenceClient  # deferred import — optional dep
+        try:
+            from huggingface_hub import InferenceClient  # deferred import — optional dep
+        except ImportError as exc:
+            raise ImportError(
+                "huggingface_hub is required for HuggingFaceProvider. "
+                "Install it with: pip install huggingface_hub>=1.0.0"
+            ) from exc
 
         self._model = model
         self._client = InferenceClient(model=model, token=api_key or None)

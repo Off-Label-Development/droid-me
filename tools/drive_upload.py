@@ -35,7 +35,10 @@ from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 
-# Drive scope: create/update files owned by this app only
+# drive.file scope: create/update files created or opened by this application.
+# Note: this scope cannot access pre-existing Drive files not created by this app.
+# If you need to upload into folders created outside this app, use the `drive`
+# scope instead (requires broader OAuth consent).
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
 
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -108,8 +111,10 @@ def get_or_create_folder(
     Returns:
         Folder ID string.
     """
+    # Escape single quotes in name to prevent query string injection
+    escaped_name = name.replace("'", "\\'")
     query = (
-        f"name='{name}' and mimeType='application/vnd.google-apps.folder' "
+        f"name='{escaped_name}' and mimeType='application/vnd.google-apps.folder' "
         "and trashed=false"
     )
     if parent_id:

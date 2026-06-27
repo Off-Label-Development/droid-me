@@ -115,6 +115,30 @@ PROMPTS: dict[str, str] = {
 }
 
 
+# ── Helpers ───────────────────────────────────────────────────────
+
+
+def _counter_to_label(n: int) -> str:
+    """Convert a zero-based counter to a spreadsheet-style label (A, B, …, Z, AA, …).
+
+    Supports an unlimited number of providers without wrapping or producing
+    non-alphabetic characters.
+
+    Examples:
+        0  → "A"
+        25 → "Z"
+        26 → "AA"
+        27 → "AB"
+    """
+    label = ""
+    while True:
+        label = chr(ord("A") + (n % 26)) + label
+        n = n // 26 - 1
+        if n < 0:
+            break
+    return label
+
+
 # ── Eval runner ───────────────────────────────────────────────────
 
 
@@ -152,7 +176,7 @@ def run_eval(
                 system_prompt=SCOPED_CONTEXT_BLOCK,
                 user_message=prompt_text,
             )
-            response.prompt_id = prompt_id
+            # prompt_id is known from the loop; record it directly without mutating response
             results.append(
                 {
                     "timestamp": timestamp,
@@ -171,13 +195,13 @@ def run_eval(
     with open(raw_path, "w", encoding="utf-8") as fh:
         json.dump(results, fh, indent=2)
 
-    # Build blind CSV: replace model_id with single-letter codes
+    # Build blind CSV: replace model_id with sequential codes (A, B, …, Z, AA, AB, …)
     label_map: dict[str, str] = {}
     counter = 0
     blind_results: list[dict] = []
     for row in results:
         if row["model_id"] not in label_map:
-            label_map[row["model_id"]] = chr(ord("A") + counter)
+            label_map[row["model_id"]] = _counter_to_label(counter)
             counter += 1
         blind_row = dict(row)
         blind_row["model_id"] = label_map[row["model_id"]]

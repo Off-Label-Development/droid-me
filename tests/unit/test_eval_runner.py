@@ -229,7 +229,7 @@ class TestBuildProvidersFromEnv:
             "ANTHROPIC_API_KEY": "test-key",
             "SPIKE3_PROVIDERS": "anthropic",
         }
-        with patch("twin.agent.providers._anthropic.Anthropic"), \
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic"), \
              patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
@@ -253,7 +253,7 @@ class TestBuildProvidersFromEnv:
             "ANTHROPIC_MODEL": "claude-test-override",
             "SPIKE3_PROVIDERS": "anthropic",
         }
-        with patch("twin.agent.providers._anthropic.Anthropic"), \
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic"), \
              patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 

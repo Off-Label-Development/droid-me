@@ -62,7 +62,7 @@ class TestModelResponse:
 
 class TestAnthropicProvider:
     def _make_provider(self) -> AnthropicProvider:
-        with patch("twin.agent.providers._anthropic.Anthropic"):
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic"):
             return AnthropicProvider(model="claude-test-1", api_key="test-key")
 
     def test_model_id_returns_model_string(self):
@@ -74,7 +74,7 @@ class TestAnthropicProvider:
             content=[SimpleNamespace(text="I am the twin.")],
             usage=SimpleNamespace(input_tokens=100, output_tokens=50),
         )
-        with patch("twin.agent.providers._anthropic.Anthropic") as MockAnthropic:
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic") as MockAnthropic:
             instance = MockAnthropic.return_value
             instance.messages.create.return_value = fake_msg
 
@@ -88,7 +88,7 @@ class TestAnthropicProvider:
         assert result.latency_ms >= 0
 
     def test_complete_returns_error_response_on_exception(self):
-        with patch("twin.agent.providers._anthropic.Anthropic") as MockAnthropic:
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic") as MockAnthropic:
             instance = MockAnthropic.return_value
             instance.messages.create.side_effect = RuntimeError("API down")
 
@@ -105,7 +105,7 @@ class TestAnthropicProvider:
             content=[SimpleNamespace(text="ok")],
             usage=SimpleNamespace(input_tokens=10, output_tokens=5),
         )
-        with patch("twin.agent.providers._anthropic.Anthropic") as MockAnthropic:
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic") as MockAnthropic:
             MockAnthropic.return_value.messages.create.return_value = fake_msg
 
             provider = AnthropicProvider(model="m", api_key="k")
@@ -118,7 +118,7 @@ class TestAnthropicProvider:
             content=[SimpleNamespace(text="ok")],
             usage=SimpleNamespace(input_tokens=10, output_tokens=5),
         )
-        with patch("twin.agent.providers._anthropic.Anthropic") as MockAnthropic:
+        with patch("twin.agent.providers.anthropic_sdk.Anthropic") as MockAnthropic:
             MockAnthropic.return_value.messages.create.return_value = fake_msg
 
             provider = AnthropicProvider(model="claude-test-model", api_key="k")
