@@ -168,20 +168,23 @@ class HuggingFaceProvider(ModelProvider):
 
 
 class OllamaProvider(ModelProvider):
-    """Provider backed by a local Ollama instance via its native /api/chat endpoint.
+    """Provider backed by an Ollama-compatible /api/chat endpoint.
 
     Args:
         model:    Ollama model tag (e.g. "llama3.3:70b").
         base_url: Base URL for the Ollama server (default: http://localhost:11434).
+        api_key:  Optional bearer token for authenticated Ollama endpoints.
     """
 
     def __init__(
         self,
         model: str = "llama3.3:70b",
         base_url: str = "http://localhost:11434",
+        api_key: str = "",
     ) -> None:
         self._model = model
         self._base_url = base_url.rstrip("/")
+        self._api_key = api_key
 
     @property
     def model_id(self) -> str:
@@ -199,9 +202,11 @@ class OllamaProvider(ModelProvider):
                 ],
                 "stream": False,
             }
+            headers = {"Authorization": "Bearer " + self._api_key} if self._api_key else None
             r = httpx.post(
                 f"{self._base_url}/api/chat",
                 json=payload,
+                headers=headers,
                 timeout=120,
             )
             r.raise_for_status()
