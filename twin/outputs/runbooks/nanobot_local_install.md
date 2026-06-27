@@ -99,7 +99,7 @@ python -m nanobot
 If **PASS**, proceed to Spike 3 — HuggingFace Provider Quality Eval:
 
 - Confirm this runbook is saved with a final PASS status before starting Spike 3.
-- Populate the Spike 3 env vars in the repository-root `.env.example` / `.env`:
+- Copy `.env.example` to `.env` and populate the Spike 3 env vars in `.env`:
   - `SPIKE3_TEST_SCOPE=baseline` for the Sonnet baseline run first
   - `HF_API_KEY` for HuggingFace `nemotron-3-ultra`
   - `OLLAMA_API_KEY` or `OLLAMA_TOKEN` for Ollama Cloud candidates
