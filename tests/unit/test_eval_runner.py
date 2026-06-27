@@ -219,9 +219,7 @@ class TestBuildProvidersFromEnv:
         with patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
-        # Ollama is always included unless explicitly excluded
-        # With explicit list anthropic,hf and no Ollama in that list, Ollama is excluded
-        assert all(p.model_id.startswith("ollama/") is False for p in providers)
+        assert all(not p.model_id.startswith("ollama/") for p in providers)
         assert len(providers) == 0
 
     def test_returns_anthropic_provider_when_key_set(self):
