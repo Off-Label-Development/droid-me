@@ -1,6 +1,7 @@
 """Unit tests for twin.agent.eval_runner.
 
-All tests are fully mocked — no real API calls; filesystem writes are limited to a temporary directory (tmp_path).
+All model/provider calls are fully mocked — no real API calls are made.
+Tests write eval artefacts to pytest-managed temporary directories (`tmp_path`).
 Validates the eval runner's output structure, blind scoring logic,
 and provider factory behaviour.
 """
@@ -114,8 +115,8 @@ class TestRunEval:
         model_ids = {row["model_id"] for row in rows}
         # The real model name must not appear in the blind CSV
         assert "secret-model" not in model_ids
-        # Only single-letter codes should appear
-        assert all(len(mid) == 1 and mid.isupper() for mid in model_ids)
+        # Letter codes are uppercase alphabetic labels (A..Z, AA, AB, ...)
+        assert all(mid.isalpha() and mid.isupper() for mid in model_ids)
 
     def test_reveal_json_maps_letter_to_real_model(self, tmp_path: Path):
         provider = _make_stub_provider("real-model-name")
@@ -125,9 +126,9 @@ class TestRunEval:
         with open(reveal_file) as fh:
             data = json.load(fh)
 
-        # label_map maps real model IDs to letter codes
+        # label_map maps letter codes to real model IDs
         assert "label_map" in data
-        assert "real-model-name" in data["label_map"]
+        assert "real-model-name" in data["label_map"].values()
 
     def test_two_providers_get_different_letter_codes(self, tmp_path: Path):
         p1 = _make_stub_provider("model-alpha", "response from alpha")
@@ -139,7 +140,16 @@ class TestRunEval:
             data = json.load(fh)
 
         label_map = data["label_map"]
-        assert label_map["model-alpha"] != label_map["model-beta"]
+        assert set(label_map.values()) == {"model-alpha", "model-beta"}
+
+    def test_empty_provider_list_writes_empty_blind_csv_with_header(self, tmp_path: Path):
+        run_eval([], output_dir=tmp_path)
+
+        blind_file = next(tmp_path.glob("spike3_blind_*.csv"))
+        with open(blind_file, newline="") as fh:
+            rows = list(csv.DictReader(fh))
+
+        assert rows == []
 
     def test_blind_csv_has_correct_row_count(self, tmp_path: Path):
         """N providers × 10 prompts = N×10 rows in the blind CSV."""
@@ -219,6 +229,8 @@ class TestBuildProvidersFromEnv:
         with patch.dict(os.environ, env, clear=False):
             providers = build_providers_from_env()
 
+        # With explicit list anthropic,hf and no Ollama in that list, Ollama is excluded
+        # (and both requested providers are skipped because their keys are empty).
         assert all(not p.model_id.startswith("ollama/") for p in providers)
         assert len(providers) == 0
 
@@ -256,3 +268,14 @@ class TestBuildProvidersFromEnv:
             providers = build_providers_from_env()
 
         assert providers[0].model_id == "claude-test-override"
+
+    def test_hf_import_error_is_caught(self):
+        env = {
+            "HF_API_KEY": "k",
+            "SPIKE3_PROVIDERS": "hf",
+        }
+        with patch("twin.agent.providers.HuggingFaceProvider", side_effect=ImportError("missing")), \
+             patch.dict(os.environ, env, clear=False):
+            providers = build_providers_from_env()
+
+        assert providers == []

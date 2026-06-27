@@ -196,15 +196,15 @@ def run_eval(
         json.dump(results, fh, indent=2)
 
     # Build blind CSV: replace model_id with sequential codes (A, B, …, Z, AA, AB, …)
-    label_map: dict[str, str] = {}
+    model_to_label_map: dict[str, str] = {}
     counter = 0
     blind_results: list[dict] = []
     for row in results:
-        if row["model_id"] not in label_map:
-            label_map[row["model_id"]] = _counter_to_label(counter)
+        if row["model_id"] not in model_to_label_map:
+            model_to_label_map[row["model_id"]] = _counter_to_label(counter)
             counter += 1
         blind_row = dict(row)
-        blind_row["model_id"] = label_map[row["model_id"]]
+        blind_row["model_id"] = model_to_label_map[row["model_id"]]
         blind_results.append(blind_row)
 
     blind_path = output_dir / f"spike3_blind_{timestamp}.csv"
@@ -229,14 +229,13 @@ def run_eval(
             writer.writerows(blind_results)
 
     # Save label reveal file — open AFTER scoring is complete
+    label_map = {label: model_id for model_id, label in model_to_label_map.items()}
     reveal_path = output_dir / f"spike3_reveal_{timestamp}.json"
-    label_to_model = {label: model for model, label in label_map.items()}
     with open(reveal_path, "w", encoding="utf-8") as fh:
         json.dump(
             {
                 "label_map": label_map,
-                "label_to_model": label_to_model,
-                "model_to_label": label_map,
+                "model_to_label_map": model_to_label_map,
                 "note": "Open AFTER scoring is complete.",
             },
             fh,
