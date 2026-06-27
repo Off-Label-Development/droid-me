@@ -14,15 +14,31 @@ Usage (from project root)::
 Providers are configured via environment variables:
 
   ANTHROPIC_API_KEY   — Anthropic (baseline)
+  ANTHROPIC_MODEL     — Anthropic model ID (default: claude-sonnet-4-6)
   HF_API_KEY          — HuggingFace Inference API
-  HF_MODEL            — HuggingFace model ID (default: Qwen/Qwen2.5-72B-Instruct)
+  HF_MODELS / HF_MODEL
+                      — HuggingFace model IDs
+                        (default: nemotron-3-ultra)
   OLLAMA_BASE_URL     — Ollama server URL (default: http://localhost:11434)
-  OLLAMA_MODEL        — Ollama model tag (default: llama3.3:70b)
+  OLLAMA_API_KEY / OLLAMA_TOKEN
+                      — Optional bearer token for Ollama Cloud
+  OLLAMA_MODELS / OLLAMA_MODEL
+                      — Ollama model tags
+                        (default: minimax-m3, gemma4:31b-cloud,
+                         nemotron-3-ultra:cloud, Qwen3.6:27b-cloud,
+                         kimi-k2.6:cloud)
 
-Set SPIKE3_PROVIDERS to a comma-separated list of provider names to run:
-  "anthropic"           — Anthropic baseline only
-  "anthropic,hf"        — Anthropic + HuggingFace
-  "anthropic,hf,ollama" — All three (default when all keys are present)
+Set SPIKE3_TEST_SCOPE to choose the default provider set:
+  "baseline"   — Anthropic baseline only
+  "candidates" — HuggingFace + Ollama Cloud candidates only
+  "all"        — Baseline + all candidates (default)
+
+Set SPIKE3_PROVIDERS to a comma-separated list of provider families to override
+the scope-driven defaults:
+  "anthropic"
+  "hf"
+  "ollama"
+  "anthropic,hf,ollama"
 
 Outputs are written to twin/outputs/research/nanobotspikeresults/ by default,
 or to the path set via SPIKE3_OUTPUT_DIR.
@@ -39,6 +55,20 @@ from typing import Optional
 from twin.agent.providers import ModelProvider, ModelResponse
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
+DEFAULT_HF_MODELS = ("nemotron-3-ultra",)
+DEFAULT_OLLAMA_MODELS = (
+    "minimax-m3",
+    "gemma4:31b-cloud",
+    "nemotron-3-ultra:cloud",
+    "Qwen3.6:27b-cloud",
+    "kimi-k2.6:cloud",
+)
+BASELINE_PROVIDER_FAMILIES = {"anthropic"}
+CANDIDATE_PROVIDER_FAMILIES = {"hf", "ollama"}
+ALL_PROVIDER_FAMILIES = BASELINE_PROVIDER_FAMILIES | CANDIDATE_PROVIDER_FAMILIES
+VALID_TEST_SCOPES = {"baseline", "candidates", "all"}
 
 # ── Scoped context block ──────────────────────────────────────────
 
@@ -137,6 +167,54 @@ def _counter_to_label(n: int) -> str:
         if n < 0:
             break
     return label
+
+
+def _split_csv_env(value: str) -> list[str]:
+    """Return a de-duplicated list of comma-separated environment values."""
+    values: list[str] = []
+    for item in value.split(","):
+        candidate = item.strip()
+        if candidate and candidate not in values:
+            values.append(candidate)
+    return values
+
+
+def _resolve_model_list(
+    plural_env_name: str,
+    singular_env_name: str,
+    defaults: tuple[str, ...],
+) -> list[str]:
+    """Resolve model IDs from plural/singular env vars with defaults."""
+    plural_values = _split_csv_env(os.getenv(plural_env_name, ""))
+    if plural_values:
+        return plural_values
+
+    singular_value = os.getenv(singular_env_name, "").strip()
+    if singular_value:
+        return [singular_value]
+
+    return list(defaults)
+
+
+def _provider_families_for_scope(scope: str) -> set[str]:
+    """Map a Spike 3 test scope to provider families."""
+    normalized_scope = scope.strip().lower()
+    if normalized_scope == "baseline":
+        return BASELINE_PROVIDER_FAMILIES.copy()
+    if normalized_scope == "candidates":
+        return CANDIDATE_PROVIDER_FAMILIES.copy()
+    return ALL_PROVIDER_FAMILIES.copy()
+
+
+def _ollama_model_needs_auth(model: str) -> bool:
+    """Return True when the configured Ollama model should only run with auth."""
+    normalized_model = model.strip().lower()
+    default_cloud_models = {candidate.lower() for candidate in DEFAULT_OLLAMA_MODELS}
+    return (
+        normalized_model in default_cloud_models
+        or normalized_model.endswith("-cloud")
+        or normalized_model.endswith(":cloud")
+    )
 
 
 # ── Eval runner ───────────────────────────────────────────────────
@@ -259,8 +337,9 @@ def run_eval(
 def build_providers_from_env() -> list[ModelProvider]:
     """Instantiate providers based on environment variables.
 
-    Reads SPIKE3_PROVIDERS (comma-separated: anthropic, hf, ollama).
-    Falls back to running only the providers whose API keys are present.
+    Reads SPIKE3_TEST_SCOPE (baseline/candidates/all) to determine the default
+    provider families for the run. SPIKE3_PROVIDERS can override the scope with
+    an explicit comma-separated provider family list (anthropic, hf, ollama).
 
     Returns:
         List of configured :class:`ModelProvider` instances.
@@ -268,43 +347,86 @@ def build_providers_from_env() -> list[ModelProvider]:
     from twin.agent.providers import AnthropicProvider, HuggingFaceProvider, OllamaProvider
 
     requested = {
-        p.strip().lower()
-        for p in os.getenv("SPIKE3_PROVIDERS", "").split(",")
-        if p.strip()
+        provider.lower() for provider in _split_csv_env(os.getenv("SPIKE3_PROVIDERS", ""))
     }
+    scope = os.getenv("SPIKE3_TEST_SCOPE", "all")
+    if scope.strip().lower() not in VALID_TEST_SCOPES:
+        logger.warning("Unknown SPIKE3_TEST_SCOPE=%r — defaulting to 'all'.", scope)
+        scope = "all"
+    active_provider_families = requested or _provider_families_for_scope(scope)
 
     providers: list[ModelProvider] = []
 
     # Anthropic (baseline) ──────────────────────────────────────
-    if not requested or "anthropic" in requested:
+    if "anthropic" in active_provider_families:
         api_key = os.getenv("ANTHROPIC_API_KEY", "")
         if api_key:
-            model = os.getenv("ANTHROPIC_MODEL", "claude-sonnet-4-6")
+            model = os.getenv("ANTHROPIC_MODEL", DEFAULT_ANTHROPIC_MODEL)
             providers.append(AnthropicProvider(model=model, api_key=api_key))
             logger.info("Anthropic provider registered: %s", model)
         else:
             logger.warning("ANTHROPIC_API_KEY not set — skipping Anthropic provider.")
 
     # HuggingFace ───────────────────────────────────────────────
-    if not requested or "hf" in requested:
+    if "hf" in active_provider_families:
         hf_key = os.getenv("HF_API_KEY", "")
         if hf_key:
-            hf_model = os.getenv("HF_MODEL", "Qwen/Qwen2.5-72B-Instruct")
+            hf_models = _resolve_model_list("HF_MODELS", "HF_MODEL", DEFAULT_HF_MODELS)
             try:
-                providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
+                import huggingface_hub  # noqa: F401
             except ImportError as exc:
-                logger.warning("huggingface_hub not installed — skipping HuggingFace provider (%s)", exc)
+                logger.warning(
+                    "huggingface_hub not installed — skipping HuggingFace provider (%s)",
+                    exc,
+                )
             else:
-                logger.info("HuggingFace provider registered: %s", hf_model)
+                for hf_model in hf_models:
+                    try:
+                        providers.append(HuggingFaceProvider(model=hf_model, api_key=hf_key))
+                    except ImportError as exc:
+                        logger.warning(
+                            "Failed to instantiate HuggingFace provider for %s (%s)",
+                            hf_model,
+                            exc,
+                        )
+                        continue
+                    logger.info("HuggingFace provider registered: %s", hf_model)
         else:
             logger.warning("HF_API_KEY not set — skipping HuggingFace provider.")
 
     # Ollama ────────────────────────────────────────────────────
-    if not requested or "ollama" in requested:
+    if "ollama" in active_provider_families:
         ollama_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
-        ollama_model = os.getenv("OLLAMA_MODEL", "llama3.3:70b")
-        providers.append(OllamaProvider(model=ollama_model, base_url=ollama_url))
-        logger.info("Ollama provider registered: %s @ %s", ollama_model, ollama_url)
+        ollama_token = os.getenv("OLLAMA_API_KEY", "") or os.getenv("OLLAMA_TOKEN", "")
+        ollama_models = _resolve_model_list("OLLAMA_MODELS", "OLLAMA_MODEL", DEFAULT_OLLAMA_MODELS)
+
+        if not ollama_token:
+            cloud_models = [
+                model for model in ollama_models if _ollama_model_needs_auth(model)
+            ]
+            if cloud_models:
+                logger.warning(
+                    "OLLAMA_API_KEY/OLLAMA_TOKEN not set — skipping Ollama Cloud providers: %s",
+                    ", ".join(cloud_models),
+                )
+            ollama_models = [
+                model for model in ollama_models if not _ollama_model_needs_auth(model)
+            ]
+
+        if not ollama_models:
+            logger.warning(
+                "No Ollama providers configured after applying auth requirements."
+            )
+        else:
+            for ollama_model in ollama_models:
+                providers.append(
+                    OllamaProvider(
+                        model=ollama_model,
+                        base_url=ollama_url,
+                        api_key=ollama_token,
+                    )
+                )
+                logger.info("Ollama provider registered: %s @ %s", ollama_model, ollama_url)
 
     return providers
 

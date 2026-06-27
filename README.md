@@ -33,6 +33,7 @@ Twin Agent (Python) ──→ Claude API (Haiku / Sonnet / Opus)
 - An Anthropic API key
 - A Composio API key (platform.composio.dev)
 - A Tavily API key (app.tavily.com)
+- For Spike 3 evals: optional HuggingFace API key and Ollama token
 
 ---
 
@@ -166,6 +167,49 @@ tests/
 ### CI
 
 Tests run automatically via GitHub Actions on every push to `main` and on every pull request. The workflow is defined in `.github/workflows/tests.yml`. A coverage HTML artifact is uploaded on every run (retained 14 days).
+
+---
+
+## Spike 3 provider eval
+
+Spike 3 is gated behind the Stage 1 smoke test runbook at
+`twin/outputs/runbooks/nanobot_local_install.md`.
+Do **not** run the quality eval until that runbook is marked PASS.
+
+The eval runner lives at `python -m twin.agent.eval_runner` and writes outputs to
+`twin/outputs/research/nanobotspikeresults/`.
+
+### Provider scope
+
+- `SPIKE3_TEST_SCOPE=baseline` → Anthropic baseline only (`claude-sonnet-4-6`)
+- `SPIKE3_TEST_SCOPE=candidates` → candidate providers only
+- `SPIKE3_TEST_SCOPE=all` → baseline + all candidates (default)
+
+`SPIKE3_PROVIDERS` can override the scope with an explicit provider-family list
+such as `anthropic,hf,ollama`.
+
+### Default candidate models
+
+- **Anthropic baseline:** `claude-sonnet-4-6`
+- **HuggingFace:** `nemotron-3-ultra`
+- **Ollama:** `minimax-m3`, `gemma4:31b-cloud`, `nemotron-3-ultra:cloud`,
+  `Qwen3.6:27b-cloud`, `kimi-k2.6:cloud`
+
+### Example commands
+
+```bash
+# Baseline first
+SPIKE3_TEST_SCOPE=baseline python -m twin.agent.eval_runner
+
+# Candidate-only sweep after Stage 1 PASS
+SPIKE3_TEST_SCOPE=candidates python -m twin.agent.eval_runner
+
+# Full baseline + candidate comparison
+SPIKE3_TEST_SCOPE=all python -m twin.agent.eval_runner
+```
+
+See `.env.example` for the required `HF_API_KEY`, `OLLAMA_API_KEY` / `OLLAMA_TOKEN`,
+`HF_MODELS`, and `OLLAMA_MODELS` settings.
 
 ---
 
