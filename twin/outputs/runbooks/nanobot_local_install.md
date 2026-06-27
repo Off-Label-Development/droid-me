@@ -96,7 +96,22 @@ python -m nanobot
 
 ## Next Steps
 
-<!-- If PASS: proceed to Spike 3 — HuggingFace Provider Quality Eval -->
+If **PASS**, proceed to Spike 3 — HuggingFace Provider Quality Eval:
+
+- Confirm this runbook is saved with a final PASS status before starting Spike 3.
+- Populate the Spike 3 env vars in `/home/runner/work/droid-me/droid-me/.env.example`
+  / `.env`:
+  - `SPIKE3_TEST_SCOPE=baseline` for the Sonnet baseline run first
+  - `HF_API_KEY` for HuggingFace `nemotron-3-ultra`
+  - `OLLAMA_API_KEY` or `OLLAMA_TOKEN` for Ollama Cloud candidates
+  - Optional overrides: `HF_MODELS`, `OLLAMA_MODELS`, `SPIKE3_OUTPUT_DIR`
+- Run the baseline before the candidate sweep:
+
+```bash
+SPIKE3_TEST_SCOPE=baseline python -m twin.agent.eval_runner
+SPIKE3_TEST_SCOPE=candidates python -m twin.agent.eval_runner
+```
+
 <!-- If FAIL: document the failure mode, do NOT proceed to Spike work, file a separate bug issue -->
 
 ---
