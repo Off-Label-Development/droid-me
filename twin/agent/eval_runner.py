@@ -230,10 +230,12 @@ def run_eval(
 
     # Save label reveal file — open AFTER scoring is complete
     reveal_path = output_dir / f"spike3_reveal_{timestamp}.json"
+    label_to_model = {label: model for model, label in label_map.items()}
     with open(reveal_path, "w", encoding="utf-8") as fh:
         json.dump(
             {
-                "label_map": label_map,
+                "label_to_model": label_to_model,
+                "model_to_label": label_map,
                 "note": "Open AFTER scoring is complete.",
             },
             fh,
