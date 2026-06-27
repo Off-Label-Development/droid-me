@@ -28,12 +28,12 @@ class ModelResponse:
 
     Attributes:
         model_id:       Identifier of the model that produced the response.
-        prompt_id:      Caller-assigned prompt label (e.g. "P01").
+        prompt_id:      Caller-assigned prompt label (e.g. "P01"). Providers may leave this blank;
+                       runners can record the prompt ID separately.
         response_text:  Raw text returned by the model.
         latency_ms:     Wall-clock time for the call in milliseconds.
         tokens_used:    Total tokens consumed (input + output), if available.
         error:          Error message string if the call failed, else None.
-    """
 
     model_id: str
     prompt_id: str
