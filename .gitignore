@@ -136,13 +136,15 @@ twin/inbox/*
 twin/outputs/*
 !twin/outputs/.gitkeep
 
+
 # Spike outputs — keep runbook template and research directory README
 # (generated JSON/CSV artefacts are excluded; only scaffolding is tracked)
-!twin/outputs/runbooks/
-!twin/outputs/runbooks/nanobot_local_install.md
-!twin/outputs/research/
-!twin/outputs/research/nanobotspikeresults/
-!twin/outputs/research/nanobotspikeresults/README.md
+twin/outputs/runbooks/*
+!twin/outputs/runbooks/.gitkeep
+#!twin/outputs/runbooks/nanobot_local_install.md
+# !twin/outputs/research/
+# !twin/outputs/research/nanobotspikeresults/
+# !twin/outputs/research/nanobotspikeresults/README.md
 
 # Google Drive credentials — never commit
 .secrets/

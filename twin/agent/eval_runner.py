@@ -57,7 +57,7 @@ from twin.agent.providers import ModelProvider, ModelResponse
 logger = logging.getLogger(__name__)
 
 DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-6"
-DEFAULT_HF_MODELS = ("nemotron-3-ultra",)
+DEFAULT_HF_MODELS = ("nvidia/nemotron-3-ultra",)
 DEFAULT_OLLAMA_MODELS = (
     "minimax-m3",
     "gemma4:31b-cloud",
