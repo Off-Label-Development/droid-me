@@ -24,10 +24,3 @@ watchdog>=4.0.0
 
 # Tool call tracing — optional (requires LANGSMITH_API_KEY in .env)
 langsmith>=0.8.0
-
-# Spike 3 — HuggingFace provider eval
-huggingface_hub>=1.0.0
-
-# Google Drive upload utility (tools/drive_upload.py)
-# Install separately when running the upload tool:
-#   pip install google-api-python-client google-auth-httplib2 google-auth-oauthlib
