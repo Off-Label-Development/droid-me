@@ -23,11 +23,7 @@
   - Status: Blocked pending Composio MCP recovery
 - 🔧 **Nanobot integration spikes** — READY TO EXECUTE (2026-06-01)
   - All planning complete. 4 spikes defined. Zero executed.
-  - **Research artifacts:** `/twin/outputs/research/nanobotspikeresults/`
-    - `rollout_plan_original.md` — full staged rollout plan (Stage 0–4)
-    - `rollout_plan_critique_and_revisions.md` — cross-examination, revised stage sequence, open decisions
-    - `spike2_trust_controls_criteria.md` — 7 binary pass/fail criteria, pre-written (Spike 2 is hard gate)
-    - `spike3_hf_eval_prompt_candidates.md` — 20 prompt candidates, recommended 10-prompt set, rubric
+  - Execution artifacts for this work now live in the `nano-droid` repository.
   - **Sequence:** Stage 0 pre-flight → Stage 1 smoke test → Stage 2a Spike 2 (gate) → Stage 2b Spikes 1/3/4 → Stage 3 Go/No-Go → Stage 3.5 rollback drill → Stage 4 containerize
   - See task_queue.md for full checklist
 

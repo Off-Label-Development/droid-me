@@ -39,10 +39,7 @@
 **Stage 1 is next. Stages 0.1–0.5 complete.**
 - **Repo:** `nano-droid` — new repo, nanobot as pip dependency (NOT a fork), venv managed by UV. Starts as spike consumer, evolves into configured runtime if go-decision lands.
 - **Reference docs (read before starting any stage):**
-  - Rollout plan: `/twin/outputs/research/nanobotspikeresults/rollout_plan_original.md`
-  - Rollout critique & revised stage sequence: `/twin/outputs/research/nanobotspikeresults/rollout_plan_critique_and_revisions.md`
-  - Spike 2 pass/fail criteria (7 criteria, pre-written): `/twin/outputs/research/nanobotspikeresults/spike2_trust_controls_criteria.md`
-  - Spike 3 prompt candidates, ratified set & context block: `/twin/outputs/research/nanobotspikeresults/spike3_hf_eval_prompt_candidates.md`
+  - Execution artifacts for this work now live in the `nano-droid` repository.
 - **Execution sequence (updated 2026-06-13):**
   - ✅ **Stage 0.1** — Security & architecture review (2026-06-02). Findings: polling confirmed ✅, MCP subprocess exec (no eval) ✅, hooks in-process (blast radius = daemon user — expected, Stage 4 container required) ⚠️, Pydantic config parsing ✅, built-in workspace boundary enforcement ✅, SSRF protection built in ✅. No categorical blockers.
   - ✅ **Stage 0.2** — `nano-droid` repo created (2026-06-07). nanobot installed as pip dependency via UV venv.
@@ -58,8 +55,8 @@
     - ✅ Scorer: hybrid — Nich manual for P17/P20; automated (fourth model) for D1–D4 on straightforward prompts
     - ✅ Blind scoring required — strip model labels before scoring, reveal after
     - ✅ Context block written and embedded in spike3_hf_eval_prompt_candidates.md
-  - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `outputs/runbooks/nanobot_local_install.md` as you go.
-  - [ ] **Stage 2a** — Spike 2 ONLY: trust controls (2 hrs hard cap — blowing budget = fail signal). GATE for all other spikes. Verify each criterion via independent channel (Qdrant client, second Telegram client). Log to `outputs/research/nanobotspikeresults/spike2_log.md`
+  - [ ] **Stage 1** — Local install + smoke test (1-2 hrs): pin Sonnet 4.5, verify basic response + one tool call. Document what actually works in `nano-droid` as you go.
+  - [ ] **Stage 2a** — Spike 2 ONLY: trust controls (2 hrs hard cap — blowing budget = fail signal). GATE for all other spikes. Verify each criterion via independent channel (Qdrant client, second Telegram client).
   - [ ] **Stage 2b** — Spikes 1, 3, 4 (only if 2a passes, 2 hrs each):
     - Spike 1: Qdrant MCP bridge — new collection (`nanobot_spike_memory`), stratified snapshot with adversarial entries
     - Spike 3: HF eval — run ratified 10-prompt set with scoped context block, score blind, pass = HF avg ≥ 80% Sonnet 4.5
