@@ -46,7 +46,7 @@ def _sys_prompt_with_memory() -> str:
     return (
         "You are the user's digital twin.\n\n"
         "## Working Memory\n\n"
-        "### identity/profile.md\nthe user Dana, data scientist."
+        "### identity/profile.md\nthe owner, data scientist."
     )
 
 

@@ -148,3 +148,7 @@ logs/
 
 # Backups
 backups/
+
+# Personal digital-twin data (not published)
+twin/memories/
+*.plist

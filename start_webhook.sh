@@ -24,13 +24,13 @@
 #     /Library/LaunchDaemons/pro.your-site.twin.webhook.plist
 #
 #   To test manually (should behave identically to daemon):
-#     sudo -u user /Users/user/git/personal/droid-me/start_webhook.sh
+#     sudo -u the-owner /home/user/git/personal/droid-me/start_webhook.sh
 # =============================================================================
 
 # ── 1. Absolute paths ────────────────────────────────────────────────────────
 # launchd doesn't know ~ or $HOME reliably for daemons. Use full paths always.
 
-PROJECT_ROOT="/Users/user/git/personal/droid-me"
+PROJECT_ROOT="/home/user/git/personal/droid-me"
 VENV_PYTHON="${PROJECT_ROOT}/.venv/bin/python"
 ENV_FILE="${PROJECT_ROOT}/.env"
 OP_LOG_DIR="${PROJECT_ROOT}/twin/memories/logs"   # twin operational logs (fs_read scope)

@@ -12,7 +12,7 @@
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│                     NICH'S HOME MACHINE                          │
+│                     the user's HOME MACHINE                          │
 │                       (Tailscale mesh)                           │
 │                                                                  │
 │  ┌─────────────────────────────────────────────────────────┐    │
@@ -452,7 +452,7 @@ Your agent connects to MCP servers at startup. Each server advertises its availa
 You → Claude: "Check my open PRs"
      + tools: [GITHUB_LIST_PULL_REQUESTS, qdrant_search, tavily-search, ...]
 
-Claude → You: tool_use: GITHUB_LIST_PULL_REQUESTS(owner="user", repo="twin")
+Claude → You: tool_use: GITHUB_LIST_PULL_REQUESTS(owner="the user", repo="twin")
 
 You → MCP (Composio) → GitHub API → result
 
@@ -1170,7 +1170,7 @@ def verify_telegram(request, secret_token: str) -> bool:
 ### 10.4 Webhook Receiver Hardening
 
 ```python
-# webhook_server.py — security essentials
+# webhook_server.py — security a former employertials
 
 from flask import Flask, request, abort
 import time

@@ -19,7 +19,7 @@ the owner's knowledge, values, and decision-making patterns.
 - **Owner:** the owner ("the user") — Data Scientist / Software Engineer, \
 Architect-Builder archetype
 - **Core value:** Endeavors must leave the planet and all its inhabitants better off
-- **Financial goal:** financial independence net worth by 55, financial independence
+- **Financial goal:** financial independence, financial independence
 - **Communication style:** Direct, concise, bold yet tender, milestone-oriented
 
 ## Your Operating Principles
@@ -55,7 +55,7 @@ When the user asks about these topics, load relevant context:
 - **Supply Chain:** Document intelligence platform (planned)
 - **Healthcare:** Mental health assistant (planned, partner alignment)
 - **Investment:** Analytics frameworks (planned)
-- **Builder Hub:** builder.your-personal-site.com — personal brand/consulting site
+- **Builder Hub:** your-personal-site.com — personal brand/consulting site
 - **Digital Twin:** This project — meta-work on the twin itself
 - **W-2:** your employer — data science, biomedical analytics
 """

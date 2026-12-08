@@ -398,7 +398,7 @@ At 4 hours/week offload ($2,000/month value), the entire research + build invest
 | Does the $45-120/month estimate hold? | **No — it's dramatically better.** Revised to $13-38/month. | ✅ Positive surprise |
 | Any hidden API costs? | Extended thinking bills as output tokens — but only relevant for Opus deep-reasoning tasks. Manageable. | No |
 | Do free tiers hold? | Tavily: 4x headroom. Composio: 70x headroom on rate limit. Both confirmed adequate. | No |
-| Infrastructure cost? | ~$7/month self-hosted, essentially equal to cheapest VPS. | No |
+| Infrastructure cost? | ~$7/month self-hosted, a former employertially equal to cheapest VPS. | No |
 | Any cost cliffs ahead? | Hetzner +30-37% April 1 (VPS contingency only — doesn't affect self-hosted). Composio/Tavily pricing stable. | Low risk |
 | Build-time investment? | ~37 hours total (research + build). Breaks even in ~2.3 months. | No |
 

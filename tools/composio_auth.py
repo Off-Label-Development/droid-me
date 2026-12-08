@@ -7,8 +7,8 @@ load_dotenv('.env')
 
 composio = Composio(api_key=os.getenv("COMPOSIO_API_KEY"))
 
-# Create a session for user
-session = composio.create(user_id="user-twin")
+# Create a session for the user
+session = composio.create(user_id="the user-twin")
 
 # Authenticate each toolkit
 for toolkit in [

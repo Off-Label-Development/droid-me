@@ -86,7 +86,7 @@ Composio's Rube MCP server connects to 500+ apps through a single intelligent en
 ```python
 from composio import Composio
 composio = Composio()
-tools = composio.tools.get(user_id="user", toolkits=["GITHUB", "GMAIL"])
+tools = composio.tools.get(user_id="the user", toolkits=["GITHUB", "GMAIL"])
 ```
 
 **Composio-specific risks and mitigations:**

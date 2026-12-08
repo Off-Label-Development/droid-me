@@ -5,7 +5,7 @@
 ---
 
 ## Who
-the owner ("the user"). Data scientist/software engineer at your employer (W-2). Building toward financial independence (financial independence by 55) via a consulting/contract/development business. Core value: endeavors must leave the planet and its inhabitants better off. Archetype: Architect-Builder. Communication: direct, concise, bold yet tender, milestone-oriented.
+the owner ("the user"). Data scientist/software engineer at your employer (W-2). Building toward financial independence (a financial independence target by 55) via a consulting/contract/development business. Core value: endeavors must leave the planet and its inhabitants better off. Archetype: Architect-Builder. Communication: direct, concise, bold yet tender, milestone-oriented.
 
 ## What
 Building a personal digital twin — an AI system that captures the user's knowledge, values, and decision-making well enough to accelerate development, research, and repetitive tasks, eventually operating autonomously on his behalf.
@@ -52,4 +52,4 @@ Opus for Sessions 1, 2, 5 (deep reasoning). Sonnet viable for Sessions 3, 4 (str
 - Supply Chain Document Intelligence Platform
 - Healthcare / Mental Health Assistant
 - Investment & Analytics Frameworks
-- Builder Hub (builder.your-personal-site.com)
+- Builder Hub (your-personal-site.com)

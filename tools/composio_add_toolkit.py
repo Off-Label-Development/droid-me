@@ -5,7 +5,7 @@ import os
 
 load_dotenv('.env')
 composio = Composio(api_key=os.getenv("COMPOSIO_API_KEY"))
-session = composio.create(user_id="user")
+session = composio.create(user_id="the user")
 
 toolkit = input("Toolkit to add: ")
 connection_request = session.authorize(toolkit)
